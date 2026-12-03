@@ -16,8 +16,6 @@ Phase 9, and output-only requests. The run writes one findings document by hand.
 8. `## Method and limits`: date, profile, vendor and capability counts, the account snapshot, the verification sample and the share corrected, what was not done.
 9. `## Open questions`: questions for the owner and the product team.
 
-For an evaluation, the structure is in [software-evaluation](../software-evaluation/METHOD.md), Findings.
-
 Supported Markdown: headings `#` to `####`, paragraphs, lists (nested by two spaces), pipe tables, `**bold**`, `*italic*`, `` `code` `` and `[links](https://…)`. Other syntax renders as plain text.
 
 ## Writing rules
@@ -48,7 +46,7 @@ node <skill-dir>/scripts/render-xlsx.cjs <run-dir>      # report/competitor-anal
 node <skill-dir>/scripts/render-docx.cjs <run-dir> --pdf  # report/competitor-analysis.docx and .pdf
 ```
 
-An evaluation run names the workbook and document `software-evaluation.*`. `build-report.cjs` reads every run file once; run it again after any change, then the renderers.
+`build-report.cjs` reads every run file once; run it again after any change, then the renderers.
 
 ## Formats
 

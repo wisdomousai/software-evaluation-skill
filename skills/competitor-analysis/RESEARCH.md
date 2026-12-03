@@ -1,6 +1,6 @@
 # Research
 
-Covers phases 1 to 3 of a full run: intake, the account base, vendor selection, the capability catalogue and the research brief. In an evaluation run ([software-evaluation](../software-evaluation/METHOD.md)) the capability catalogue is the requirement list, and the research brief is the same.
+Covers phases 1 to 3 of a full run: intake, the account base, vendor selection, the capability catalogue and the research brief.
 
 ## Intake
 
@@ -31,7 +31,7 @@ Sources for the list, in order of preference: the owner's CRM or client list, a 
 
 Work from a fixed snapshot. Copy the list into the run directory before the run starts, and do not edit it while agents work.
 
-Without an account list, record that in `run-metadata.json` and weight by owner priority instead: add a `priority` column to `capabilities.csv` (see [software-evaluation](../software-evaluation/METHOD.md), Requirements). The demand map then reports vendor counts only.
+Without an account list, record that in `run-metadata.json` and weight by owner priority instead: add a `priority` column to `capabilities.csv` (`must`, `should`, `could`, `won't`, weighted 3, 2, 1 and 0). The demand map then reports vendor counts only.
 
 ## Segments and weights
 

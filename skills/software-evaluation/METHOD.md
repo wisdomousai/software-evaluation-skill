@@ -2,7 +2,28 @@
 
 Load this file for an explicit full evaluation or a refresh. Guidance mode uses SKILL.md only.
 
-The run uses the setup, write ownership, progress, profiles and budget rules of [competitor-analysis METHOD.md](../competitor-analysis/METHOD.md). Set `"mode": "evaluation"` in `run-metadata.json`. The default run directory is `~/software-evaluation/<subject>/run-<N>`.
+## Setup
+
+Resolve these before phase 1 and write them to `run-metadata.json` with `"mode": "evaluation"` ([RECORD-FORMAT.md](RECORD-FORMAT.md)):
+
+- **Skill directory**: the absolute directory of `SKILL.md`. The scripts are in `scripts/`. Run `bun install` there once before rendering a workbook or a Word document.
+- **Run directory**: the owner names it, or use `~/software-evaluation/<subject>/run-<N>`.
+- **Subject, question, date**: what is being decided, in the owner's words.
+- **Profile**: `quick`, `standard` (default) or `deep` ([Profiles](#profiles)).
+- **Capabilities**: whether a browser CLI, an outside model for a cross-check, LibreOffice (PDF) and an artifact publisher are available. Record each as available or missing.
+- **Agent roles**: which model or agent type does research, verification, stories and critics. Follow the owner's instructions.
+
+Create `fragments/`, `features/`, `profiles/`, `sources/`, `briefs/`, `agents/`, `inputs/` and `progress.json` with an empty unit list.
+
+## Write ownership
+
+The parent is the agent that coordinates the run. It writes every shared file: `run-metadata.json`, `vendors.json`, `capabilities.csv`, `fragments/`, `features/`, `profiles/`, `sources/`, `corrections.csv`, `verification.json`, `stories.csv`, `story-checks.json`, `decisions.csv`, `commercials.csv`, `progress.json`, `FINDINGS.md`, `owner-decisions.md`.
+
+Each delegated agent gets `agents/<agent-id>/` and writes only there. The parent checks a research agent's fragment with `check-run.cjs <run-dir> --fragment <file> --vendor <slug>` and copies the files into place. Agent ids match `^[a-z0-9][a-z0-9_-]{0,63}$`, for example `research-acme`, `verify-acme-1`. Give agents the paths of large files instead of their contents.
+
+## Progress
+
+`progress.json` lists one unit per piece of delegated work: kind, subject, state, agent id, result path, reason. Update it when an agent starts and when its result is read. A later session continues from it: units in `planned` or `running` without a result are started again with a fresh agent.
 
 ## Terms
 
@@ -24,6 +45,26 @@ The run uses the setup, write ownership, progress, profiles and budget rules of 
 9. **Decision draft.** A path per must and should requirement and one overall row in `decisions.csv` ([Decision](#decision)). For requirements on the build or extend path, story agents write the stories from the candidates that do it ([STORIES.md](STORIES.md)).
 10. **Findings and outputs.** `FINDINGS.md` ([Findings](#findings)), a claim check, `build-report.cjs` and the renderers ([OUTPUTS.md](OUTPUTS.md)).
 11. **Owner review.** A short summary, then the open decisions one at a time with a recommended answer: unresolved knockouts, questions for vendors, the path per requirement, the overall path. Record answers in `owner-decisions.md` and set the `status` of each row in `decisions.csv`.
+
+## Profiles
+
+| | quick | standard | deep |
+|---|---|---|---|
+| Candidates | up to 4 | as confirmed | as confirmed |
+| Catalogue critic | one pass | one pass | until clean |
+| Coverage critic | one pass | up to two rounds | until clean |
+| Verification sample | knockouts, current-system gaps and their evidence, 5% of the rest | knockouts, must-haves of focus candidates, the current system's column, differences with focus candidates, 10% of the rest | every cell |
+| Second verifier on disputes | no, dispute goes to the owner | yes | yes |
+| Stories | requirements on the build path | build and extend paths | build and extend paths |
+| Claim check of the findings | yes | yes | yes, and a prose check |
+
+The evidence bar is the same in every profile. A `quick` run says in its findings that coverage is partial.
+
+## Budget
+
+When the owner sets a budget in agent invocations, record it in `run-metadata.json`. Reserve before each wave: one verifier per verification batch, one checker per story batch, the critics, the case for the current system and the claim check. Launch a wave only when its reservations fit. Work that does not fit is recorded as `deferred` in `progress.json` with the reason, and the run ends `incomplete`.
+
+Rough cost for 5 products and 40 requirements in `standard`: 5 research agents, 1 catalogue critic, 1 to 2 coverage critics, about 10 verifiers, 1 to 2 second verifiers, 1 case for the current system, 2 story writers and 2 checkers, 1 claim checker. About 25 agent invocations.
 
 ## Requirements
 

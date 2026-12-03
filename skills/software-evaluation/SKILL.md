@@ -7,8 +7,6 @@ description: Answers which software product to buy, or whether to integrate, ext
 
 The question is which product to buy for a set of requirements, or whether to integrate, extend the current system or build. The method rates a current system and a shortlist of candidate products on the buyer's requirements. One agent researches each product from public documentation and cites a source for every rating. Fresh agents check a sample of the ratings blind, with every must-have knockout in the sample. Requirements are weighted by priority (must, should, could, won't). The result is a path for each requirement and for the decision as a whole: buy a new product, integrate one with the current system, extend the current system or a bought product, build in-house, or drop the requirement.
 
-It shares its scripts and most of its method with [competitor-analysis](../competitor-analysis/SKILL.md). The difference is the point of view: a competitor analysis asks where the own product stands in its market; an evaluation asks which option serves the buyer's requirements.
-
 ## Modes
 
 **Guidance is the default.** Loading this skill does not authorise a full run. Answer a focused question directly: "Does product X support SAML single sign-on?", "What does X cost for 50 users?", "Does X host data in the EU?". Read the vendor's public documentation, give the value (native, integration, partial or not found), the evidence, the URL and the date. Write no run files and start no agents.
@@ -33,7 +31,7 @@ If the request could mean more than one mode, ask one question before creating f
 | Every file of a run and its columns | [RECORD-FORMAT.md](RECORD-FORMAT.md) |
 | The scripts | `scripts/` (usage at the top of each file) |
 
-The shared files are the same as in competitor-analysis. Where they say "own product", read "current system".
+In RESEARCH.md, EVALUATION.md, STORIES.md, OUTPUTS.md and RECORD-FORMAT.md, "own product" means the current system.
 
 ## Evidence bar
 

@@ -1,0 +1,13 @@
+{
+  "name": "competitor-analysis-scripts",
+  "private": true,
+  "type": "commonjs",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0"
+  }
+}

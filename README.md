@@ -1,6 +1,6 @@
 # software-evaluation
 
-Two coding-agent skills that compare software products from public sources, using one set of scripts:
+Two coding-agent skills that compare software products from public sources:
 
 - **competitor-analysis** answers whether your product competes. It rates the own product and its competitors on a capability catalogue, weights the result by the accounts the product serves or targets, finds the gaps, and unbundles competitor features into user stories.
 - **software-evaluation** answers which product to buy. It rates a current system and candidate products on a buyer's requirement list, checks must-have knockouts, compares published pricing, and proposes a path per requirement: buy, integrate, extend, build or drop.
@@ -9,16 +9,14 @@ Both run research and verification as a swarm of independent agents, and both re
 
 ## Installation
 
-Link the skills into your agent's skill folder, for example for Claude Code:
+With the [Skills CLI](https://skills.sh):
 
 ```sh
-git clone https://github.com/wisdomousai/software-evaluation-skill.git ~/repos/software-evaluation
-ln -s ~/repos/software-evaluation/skills/competitor-analysis ~/.claude/skills/competitor-analysis
-ln -s ~/repos/software-evaluation/skills/software-evaluation ~/.claude/skills/software-evaluation
-cd ~/repos/software-evaluation/scripts && bun install
+npx skills add https://github.com/wisdomousai/software-evaluation-skill --skill competitor-analysis
+npx skills add https://github.com/wisdomousai/software-evaluation-skill --skill software-evaluation
 ```
 
-Install both skills. They share `scripts/` and five method files through symbolic links, and link to each other's documents.
+Add `--global` for a user-level installation. Each skill is self-contained, with its own `scripts/`; install either one alone. Before the first workbook or Word output, run `bun install` in the skill's `scripts/` folder.
 
 ## Usage
 
@@ -54,7 +52,7 @@ A full run writes to a run directory outside the skill (`~/competitor-analysis/<
 
 ## Scripts
 
-Node.js scripts without dependencies, except the workbook and Word renderers (`exceljs`, `docx`). Usage is at the top of each file.
+Each skill has the same Node.js scripts in its `scripts/` folder, without dependencies except the workbook and Word renderers (`exceljs`, `docx`). Usage is at the top of each file.
 
 | Script | Does |
 |---|---|
@@ -67,7 +65,7 @@ Node.js scripts without dependencies, except the workbook and Word renderers (`e
 | `build-report.cjs` | `report/report.json` from the run files and `FINDINGS.md` |
 | `render-md.cjs`, `render-html.cjs`, `render-xlsx.cjs`, `render-docx.cjs` | The four formats; `render-docx.cjs --pdf` also converts with LibreOffice |
 
-Tests: `cd scripts && bun run test`.
+Tests: `bun run test` in a skill's `scripts/` folder.
 
 ## Execution boundary
 
