@@ -1,0 +1,1 @@
+../competitor-analysis/RESEARCH.md
