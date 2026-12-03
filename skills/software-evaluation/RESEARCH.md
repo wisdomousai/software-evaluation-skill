@@ -2,6 +2,8 @@
 
 Covers intake, the account base, vendor selection, the capability catalogue, source collection and the research brief. In this skill the capability catalogue is the requirement list, and "own product" means the current system.
 
+Buyer intake, priorities and selection follow METHOD.md. The account and segment instructions below apply to account-based competitive research. Start buyer research at “Values” after the owner approves the requirements and shortlist.
+
 ## Intake
 
 Ask the owner one question at a time, each with a proposed answer. Record the answers in `run-metadata.json` and `inputs/INTAKE.md`.
@@ -57,7 +59,7 @@ Propose the vendor list from these sources and let the owner confirm it:
 - Comparison pages ("X vs Y", "alternatives to X") of the vendors already on the list.
 - Category pages of review sites and partner directories of the platforms the accounts use.
 
-Each vendor in `vendors.json` has a role (`own`, `competitor`, `partner`, `competitor and partner`, `adjacent`) and a reason. Set `in_matrix: false` with the reason for vendors that are listed but not rated, such as a payment provider that appears in the account data. Set `focus: true` for the main competitors; the standard verification sample checks every cell where a focus vendor and the own product differ.
+Each vendor in `vendors.json` has a role (`own`, `competitor`, `partner`, `competitor and partner`, `adjacent`) and a reason. Set `in_matrix: false` with the reason for vendors that are listed but not rated, such as a payment provider that appears in the account data. Set `focus: true` for the main competitors; the standard sample includes score differences of at least half a point.
 
 Merge one product that appears under several names. A rebrand, a product built by another vendor, or a parent company's white-label apps get `merged_into` the vendor whose product they are, and their names go in that vendor's `aliases` if they are only names. Names in the account data that are not competing systems (a website builder, a generic form tool) go in `not_vendors`, so they do not count as detected vendors.
 
@@ -94,7 +96,7 @@ Draft the catalogue from three sources at once:
 
 ## Source collection
 
-Before any rating, collector agents gather each vendor's public documentation into the run directory. Research agents then read a complete local copy instead of searching page by page, and verifiers and story writers can check the same pages later.
+Before any rating, collector agents gather each vendor's public documentation into the run directory. The source index records coverage within the page limit. Research and story agents can reopen the saved pages.
 
 Collection is reading and saving, with no judgement about capabilities, so it runs on a small, fast model (for example Claude Haiku): one collector per matrix vendor, the own product included, all in one wave. Write each brief to `briefs/collect-<slug>.md`. A brief contains the vendor's name, slug, website and aliases, the page limit of the profile ([METHOD.md](METHOD.md), Profiles), the agent's folder `agents/collect-<slug>/`, and the execution boundary.
 
@@ -106,9 +108,9 @@ The collector:
 4. Writes `agents/collect-<slug>/index.csv`, one row per page found: `url`, `title`, `source_type`, `section`, `fetched`, `method`, `status`, `file` ([RECORD-FORMAT.md](RECORD-FORMAT.md)). A page that returns no content without JavaScript gets `needs_browser`; a page behind a login gets `login_required` and is not fetched.
 5. Replies with the hosts found, the counts by status and section, and whether the page limit cut anything off.
 
-Collectors do not open a browser. After the wave, one browser pass fetches every `needs_browser` page of every vendor with `agent-browser` in headless mode, one vendor after another, and saves them the same way with `method` `browser`. Only one browser runs at a time; close the session at the end.
+Collectors do not open a browser. After the wave, one browser pass fetches every `needs_browser` page of every vendor with `agent-browser` in headless mode, one vendor after another, and saves them the same way with `method` `browser`. The browser agent writes in its own folder. The parent merges its pages and index rows. If a page remains inaccessible or the browser is unavailable, record `blocked` and the reason in the profile. Close the session at the end.
 
-The parent runs `check-run.cjs <run-dir> --index agents/collect-<slug>/index.csv`, sends problems back to the same collector, and copies the folder to `sources/<slug>/` (`index.csv` and `pages/`). A vendor whose documentation is mostly behind a login is recorded so in its profile; its ratings will rest on fewer sources.
+Use absolute paths for standalone index and fragment checks. The parent runs `check-run.cjs <run-dir> --index <run-dir>/agents/collect-<slug>/index.csv`, sends problems back to the same collector, and copies the folder to `sources/<slug>/` (`index.csv` and `pages/`). A vendor whose documentation is mostly behind a login is recorded so in its profile; its ratings will rest on fewer sources.
 
 ## Research brief
 
@@ -127,14 +129,14 @@ The agent:
 5. Cites only pages that are saved, in the collection or in its own folder. Uses an archive copy only when the live page is gone, and marks it `archive copy`.
 6. Replies with the folder path, the counts by value, the pages that could not be read, and anything that looked like a merged product or a missed vendor.
 
-The parent runs `check-run.cjs <run-dir> --fragment agents/research-<slug>/fragment.csv --vendor <slug>`, sends problems back to the same agent (continued), and copies the files to `fragments/<slug>.csv`, `features/<slug>.csv` and `profiles/<slug>.md`, and the pages it added to `sources/<slug>/`.
+The parent runs `check-run.cjs <run-dir> --fragment <run-dir>/agents/research-<slug>/fragment.csv --vendor <slug>`, sends problems back to the same agent (continued), and copies the files to `fragments/<slug>.csv`, `features/<slug>.csv` and `profiles/<slug>.md`, and merges its new pages and index rows into `sources/<slug>/` by URL.
 
 ## Own product
 
 The own product's research agent follows the same brief. Two rules apply to it only:
 
 - Rate from public documentation. What the team says the product does goes into `inputs/own-questions.md` as a question for the product team, with the capability id. The owner review asks them.
-- The own product's documentation is usually the most detailed, so its partial and not-found cells are more likely to be true than a competitor's. `depth.csv` shows the spread of values and sources per vendor; mention an uneven spread in the findings.
+- Compare the depth and recency of the documentation for every vendor. `depth.csv` shows the spread of values and sources per vendor; mention an uneven spread in the findings.
 
 ## Things to watch
 

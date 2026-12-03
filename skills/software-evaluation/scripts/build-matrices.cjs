@@ -11,7 +11,7 @@
  *         run-metadata.json (scores, fit_scopes).
  * Writes: feature-matrix.csv, feature-matrix-wide.csv, fit-matrix.csv, fit-installed.csv,
  *         gaps.csv, comparisons.csv, depth.csv.
- * With a priority column in capabilities.csv it also writes knockouts.csv: must-have requirements a
+ * In evaluation mode it also writes knockouts.csv: must-have requirements a
  * vendor rates not found (knockout) or partial (check).
  * vendors.json own is the own product (competitor mode) or the current system or null (evaluation
  * mode); gaps.csv and comparisons.csv are written against it, and are empty without it.
@@ -37,12 +37,21 @@ function main(runDir) {
   if ((meta.mode || "competitor") === "competitor" && (!V.own || !V.bySlug.has(V.own))) problems.push("vendors.json: own must name a vendor slug");
   const order = V.matrix.map((v) => v.slug);
   const own = V.own;
+  if (!capIds.length || new Set(capIds).size !== capIds.length) problems.push("capabilities.csv needs distinct capabilities");
+  if (!order.some((v) => v !== own)) problems.push("vendors.json needs a matrix option to compare");
+  if (own && !order.includes(own)) problems.push("vendors.json: own must be in the matrix");
 
   const wFile = runFile(runDir, "segment_weights.csv");
   if (!fs.existsSync(wFile)) throw new Error("segment_weights.csv is missing: run segments.cjs or write it by hand (RECORD-FORMAT.md)");
   const wt = readCsv(wFile);
   const segNames = wt.header.filter((h) => !["cap_id", "capability", "needed_by"].includes(h));
   const W = new Map(wt.rows.map((r) => [r.cap_id, Object.fromEntries(segNames.map((s) => [s, Number(r[s])]))]));
+  if (!segNames.length || W.size !== wt.rows.length) problems.push("segment_weights.csv needs segment columns and distinct capability rows");
+  for (const r of wt.rows) {
+    if (!capById.has(r.cap_id) || segNames.some((s) => !/^\d+$/.test(r[s]) || !Number.isSafeInteger(Number(r[s])))) {
+      problems.push(`segment_weights.csv: invalid capability or weight at row ${r._line}`);
+    }
+  }
   for (const c of capIds) if (!W.has(c)) problems.push(`segment_weights.csv: no row for ${c}`);
 
   const segInfo = new Map();
@@ -81,10 +90,11 @@ function main(runDir) {
       if (!V.bySlug.has(r.vendor)) problems.push(`corrections.csv line ${r._line}: unknown vendor ${r.vendor}`);
       if (!capById.has(r.cap_id)) problems.push(`corrections.csv line ${r._line}: unknown cap_id ${r.cap_id}`);
       if (!VALUES.includes(value)) problems.push(`corrections.csv line ${r._line}: bad value ${JSON.stringify(r.value)}`);
-      if (!r.source_url && r.agent_id !== "owner") problems.push(`corrections.csv line ${r._line}: no source_url`);
+      if (!r.source_url || !r.fetched || !r.evidence || !r.source_type) problems.push(`corrections.csv line ${r._line}: correction needs source, type, date and evidence`);
       if (!r.reason) problems.push(`corrections.csv line ${r._line}: no reason`);
       const prev = cells.get(key(r.vendor, r.cap_id));
-      cells.set(key(r.vendor, r.cap_id), { ...(prev || {}), ...r, value, corrected: prev ? prev.value : "(none)" });
+      if (!prev) problems.push(`corrections.csv line ${r._line}: missing research cell`);
+      else cells.set(key(r.vendor, r.cap_id), { ...prev, ...r, value, corrected: prev.corrected || prev.value });
     }
   }
   for (const v of order) {
@@ -179,17 +189,16 @@ function main(runDir) {
   writeCsv(runFile(runDir, "comparisons.csv"), ["vendor", "direction", "cap_id", "capability", "vendor_value", "own_value"], comps);
 
   const knock = [];
-  if (caps.length && "priority" in caps[0]) {
+  if (meta.mode === "evaluation") {
     for (const v of order) {
-      if (v === own) continue;
       for (const c of caps) {
         if (c.priority !== "must") continue;
         const r = cells.get(key(v, c.id));
-        if (r.value === "not found" || r.value === "partial") knock.push([name(v), c.id, c.capability, r.value, r.value === "not found" ? "knockout" : "check", r.evidence]);
+        if (r.value === "not found" || r.value === "partial") knock.push([name(v), c.id, c.capability, r.value, r.value === "not found" ? "knockout" : "check", r.evidence, verified.get(key(v, c.id))?.verdict || "not sampled"]);
       }
     }
-    writeCsv(runFile(runDir, "knockouts.csv"), ["vendor", "cap_id", "capability", "value", "result", "evidence"], knock);
-  }
+    writeCsv(runFile(runDir, "knockouts.csv"), ["vendor", "cap_id", "capability", "value", "result", "evidence", "verification"], knock);
+  } else fs.rmSync(runFile(runDir, "knockouts.csv"), { force: true });
   const types = [...new Set(order.flatMap((v) => capIds.map((c) => cells.get(key(v, c)).source_type)))].sort();
   writeCsv(
     runFile(runDir, "depth.csv"),
@@ -203,7 +212,7 @@ function main(runDir) {
         ...VALUES.map((x) => count((r) => r.value === x)),
         ...types.map((t) => count((r) => r.source_type === t)),
         count((r) => r.corrected),
-        capIds.filter((c) => verified.has(key(v, c))).length,
+        capIds.filter((c) => ["confirmed", "corrected"].includes(verified.get(key(v, c))?.verdict)).length,
       ];
     }),
   );

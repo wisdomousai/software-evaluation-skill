@@ -21,6 +21,7 @@ function main(runDir, file) {
   const V = loadVendors(runDir);
   const ours = new Map(readCsv(runFile(runDir, "feature-matrix.csv")).rows.map((r) => [`${r.vendor_slug}\u0000${r.cap_id}`, r]));
   const stats = new Map();
+  const seen = new Set();
   const dis = [];
   const unmatched = new Set();
   for (const r of readCsv(file).rows) {
@@ -33,10 +34,14 @@ function main(runDir, file) {
     const s = stats.get(slug) || { cells: 0, rated: 0, agree: 0, close: 0, unknown: 0 };
     stats.set(slug, s);
     const o = ours.get(`${slug}\u0000${r.cap_id}`);
-    if (!o) continue;
+    if (!o) throw new Error(`unknown cross-check cell ${slug}/${r.cap_id}`);
+    const key = `${slug}/${r.cap_id}`;
+    if (seen.has(key)) throw new Error(`duplicate cross-check cell ${key}`);
+    seen.add(key);
     s.cells++;
     const value = (r.value || "").toLowerCase();
     if (!VALUES.includes(value)) {
+      if (value !== "unknown") throw new Error(`${key}: invalid cross-check rating ${value}`);
       s.unknown++;
       continue;
     }

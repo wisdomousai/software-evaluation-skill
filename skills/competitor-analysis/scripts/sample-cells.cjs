@@ -5,7 +5,7 @@
  * Picks the matrix cells that blind verifiers check, and groups them into batches.
  * Usage: node sample-cells.cjs <run-dir> --profile quick|standard|deep [--seed N] [--batch N]
  *
- * Reads feature-matrix.csv (run build-matrices.cjs first), vendors.json and, when present,
+ * Reads the research fragments before corrections, vendors.json and, when present,
  * crosscheck/disagreements.csv. Writes briefs/verification-sample.json.
  *
  *   quick     own-product cells rated partial or not found; competitor cells rated native on
@@ -14,7 +14,7 @@
  *             differs from the own product by half a point or more; cross-check disagreements;
  *             a seeded 10% of the other cells per vendor, at least 3
  *   deep      every cell
- * With a priority column, every must-have cell rated not found (a knockout) is sampled, and in
+ * In evaluation mode, every must-have cell rated not found (a knockout) is sampled, and in
  * standard every must-have cell of a focus vendor. Without an own product or current system the
  * own-column reasons are skipped.
  */
@@ -31,13 +31,16 @@ function hash(s) {
   return h;
 }
 
-function main(runDir, { profile, seed = 1, batch = 12 }) {
+function select(runDir, { profile, seed, batch = 12 }, rows) {
   if (!["quick", "standard", "deep"].includes(profile)) throw new Error("--profile must be quick, standard or deep");
   const meta = readJsonIfExists(runFile(runDir, "run-metadata.json"), {});
+  seed ??= meta.seed ?? 1;
+  if (!Number.isSafeInteger(seed)) throw new Error("--seed must be an integer");
+  if (!Number.isSafeInteger(batch) || batch < 1) throw new Error("--batch must be a positive integer");
   const SCORE = scores(meta);
   const V = loadVendors(runDir);
   const own = V.own;
-  const rows = readCsv(runFile(runDir, "feature-matrix.csv")).rows;
+  if (!rows.length) throw new Error("cannot sample an empty matrix");
   const cell = new Map(rows.map((r) => [`${r.vendor_slug}\u0000${r.cap_id}`, r]));
   const picked = new Map();
   const add = (v, c, reason) => {
@@ -51,9 +54,9 @@ function main(runDir, { profile, seed = 1, batch = 12 }) {
   const focus = new Set(V.matrix.filter((v) => v.focus === true).map((v) => v.slug));
 
   const caps = readCsv(runFile(runDir, "capabilities.csv")).rows;
-  const must = new Set(caps.filter((c) => c.priority === "must").map((c) => c.id));
+  const must = new Set(caps.filter((c) => meta.mode === "evaluation" && c.priority === "must").map((c) => c.id));
   for (const r of rows) {
-    if (!must.has(r.cap_id) || r.vendor_slug === own) continue;
+    if (!must.has(r.cap_id)) continue;
     if (r.value === "not found" || (profile !== "quick" && focus.has(r.vendor_slug))) add(r.vendor_slug, r.cap_id, r.value === "not found" ? "knockout" : "must_have");
   }
   if (profile === "deep") {
@@ -88,7 +91,16 @@ function main(runDir, { profile, seed = 1, batch = 12 }) {
     const ids = cells.filter((c) => c.vendor === v).map((c) => c.cap_id);
     for (let i = 0; i < ids.length; i += batch) batches.push({ id: `verify-${v}-${batches.filter((b) => b.vendor === v).length + 1}`, vendor: v, cap_ids: ids.slice(i, i + batch) });
   }
-  const out = { profile, seed, batch_size: batch, cells, batches };
+  return { profile, seed, batch_size: batch, cells, batches };
+}
+
+function researchRows(runDir) {
+  return loadVendors(runDir).matrix.flatMap((v) => readCsv(runFile(runDir, "fragments", v.slug + ".csv")).rows
+    .map((r) => ({ vendor_slug: v.slug, cap_id: r.cap_id, value: r.value })));
+}
+
+function main(runDir, options) {
+  const out = select(runDir, options, researchRows(runDir));
   fs.mkdirSync(runFile(runDir, "briefs"), { recursive: true });
   fs.writeFileSync(runFile(runDir, "briefs", "verification-sample.json"), JSON.stringify(out, null, 2) + "\n");
   return out;
@@ -103,7 +115,7 @@ if (require.main === module) {
   };
   if (!runDir || runDir.startsWith("--")) usage("Usage: node sample-cells.cjs <run-dir> --profile quick|standard|deep [--seed N] [--batch N]");
   try {
-    const r = main(runDir, { profile: opt("--profile"), seed: Number(opt("--seed", 1)), batch: Number(opt("--batch", 12)) });
+    const r = main(runDir, { profile: opt("--profile"), seed: args.includes("--seed") ? Number(opt("--seed")) : undefined, batch: Number(opt("--batch", 12)) });
     console.log(`${r.cells.length} cells in ${r.batches.length} batches (${r.profile}, seed ${r.seed})`);
   } catch (e) {
     console.error(`sample-cells: ${e.message}`);
@@ -111,4 +123,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main };
+module.exports = { main, select, researchRows };

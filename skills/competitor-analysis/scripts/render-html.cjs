@@ -86,7 +86,7 @@ const blocks = (bs, shift = 0) => bs.map(b => {
 });
 const chip = (v) => { const s = VS[v]; return $('span', { class: 'chip', style: 'background:#' + s.bg + ';color:#' + s.fg, title: v, text: s.short }); };
 const fitCell = (n) => { let s = FIT[0]; for (const f of FIT) if (n != null && n >= f[0]) s = f; return $('td', { class: 'num', style: 'background:#' + s[1] + ';color:#' + s[2], text: n == null ? '' : String(n) }); };
-const fmt = (n) => Number(n).toLocaleString('en-US');
+const fmt = (n) => n == null || n === '' ? '' : Number(n).toLocaleString('en-US');
 const V = R.vendors;
 const capById = Object.fromEntries(R.capabilities.map(c => [c.id, c]));
 const vendorBySlug = Object.fromEntries(V.map(v => [v.slug, v]));
@@ -103,7 +103,7 @@ function matrix() {
   function show(slug, id, td) {
     document.querySelectorAll('.matrix td.sel').forEach(e => e.classList.remove('sel')); td.classList.add('sel');
     const c = R.cells[slug][id], cap = capById[id];
-    const urls = c.source_url.split(/\\s*;\\s*/).filter(Boolean);
+    const urls = c.source_url.split(/\\s+/).filter(Boolean);
     detail.replaceChildren($('h3', { text: vendorBySlug[slug].name + ' · ' + id + ' ' + cap.capability }),
       $('dl', {}, $('dt', { text: 'Value' }), $('dd', {}, chip(c.value), ' ' + c.value),
         $('dt', { text: 'Capability' }), $('dd', { text: cap.definition }),
@@ -127,7 +127,7 @@ function matrix() {
     wrap.replaceChildren($('table', { class: 'matrix' }, $('thead', {}, $('tr', {}, $('th', { class: 'cap', text: 'Capability' }), V.map(v => $('th', { class: v.own ? 'own' : '', text: v.name })))), $('tbody', {}, rows)));
   }
   sel.addEventListener('change', draw); diff.addEventListener('change', draw); draw();
-  return $('div', {}, $('div', { class: 'controls' }, sel, $('label', {}, diff, ' Only rows where a vendor differs from the ' + R.own_label.toLowerCase() + ' by half a point or more')),
+  return $('div', {}, $('div', { class: 'controls' }, sel, R.own && $('label', {}, diff, ' Only rows where a vendor differs from the ' + R.own_label.toLowerCase() + ' by half a point or more')),
     $('div', { class: 'legend' }, R.values.map(v => $('span', {}, chip(v), ' ' + v + ' (' + R.scores[v] + ')')), $('span', { text: '* corrected by a verifier · click a cell for evidence and source' })), wrap, detail);
 }
 
@@ -141,7 +141,7 @@ function fit() {
   }
   sel.addEventListener('change', draw); draw();
   return $('div', {}, $('div', { class: 'controls' }, $('span', { text: 'Scope' }), sel), out,
-    $('p', { class: 'meta', text: 'Fit = weighted share of the capabilities a segment needs that a vendor covers: ' + R.values.map(v => v + ' ' + R.scores[v]).join(', ') + '. Weights come from what the segment\\'s accounts show (see Method).' }));
+    $('p', { class: 'meta', text: 'Fit = weighted share of the capabilities a segment needs that a vendor covers: ' + R.values.map(v => v + ' ' + R.scores[v]).join(', ') + '. See Method for the weighting basis.' }));
 }
 
 function gaps() {
@@ -154,7 +154,7 @@ function vendors() {
   return $('div', {}, V.map(v => {
     const counts = R.values.map(x => [x, R.capabilities.filter(c => R.cells[v.slug][c.id].value === x).length]);
     return $('div', { class: 'vendor' }, $('h3', { text: v.name }),
-      $('p', { class: 'meta' }, (ROLE[v.role] || v.role) + (v.group ? ' · ' + v.group : '') + ' · ' + fmt(v.installed.accounts) + ' accounts installed (' + fmt(v.installed.top) + ' top tier)', v.website && safeUrl(v.website) ? [' · ', $('a', { href: v.website, target: '_blank', rel: 'noopener', text: v.website })] : null),
+      $('p', { class: 'meta' }, (ROLE[v.role] || v.role) + (v.group ? ' · ' + v.group : '') + (v.installed.accounts == null ? '' : ' · ' + fmt(v.installed.accounts) + ' accounts installed (' + fmt(v.installed.top) + ' top tier)'), v.website && safeUrl(v.website) ? [' · ', $('a', { href: v.website, target: '_blank', rel: 'noopener', text: v.website })] : null),
       $('p', {}, counts.map(([x, n]) => [chip(x), ' ' + n + '  '])),
       v.profile.length ? $('details', {}, $('summary', { text: 'Profile' }), $('div', { class: 'prose' }, blocks(v.profile, 1))) : null);
   }));
@@ -164,7 +164,7 @@ function method() {
   const tbl = (rows) => { if (!rows.length) return null; const keys = Object.keys(rows[0]); return $('table', {}, $('thead', {}, $('tr', {}, keys.map((k, i) => $('th', { class: i ? 'num' : '', text: k.replace(/_/g, ' ') })))), $('tbody', {}, rows.map(r => $('tr', {}, keys.map((k, i) => $('td', { class: i ? 'num' : '', text: r[k] })))))); };
   return $('div', { class: 'prose' },
     $('h2', { text: 'Values' }), $('ul', {}, R.values.map(v => $('li', {}, chip(v), ' ', $('strong', { text: v + ' (' + R.scores[v] + ')' }), ': ' + VM[v]))),
-    $('h2', { text: 'Weights' }), $('p', { text: 'Each capability has a needed_by rule. "all" weighs 1 in every segment. An operation or attribute rule weighs 2 where at least the high share of a segment\\'s accounts show it, 1 above the low share, else 0. Several rules take the highest.' }),
+    $('h2', { text: 'Weights' }), $('p', { text: !R.segments.length ? 'Weights come from the owner’s priorities. See the Weights sheet for individual values.' : 'Each capability has a needed_by rule. "all" weighs 1 in every segment. An operation or attribute rule weighs 2 where at least the high share of a segment\\'s accounts show it, 1 above the low share, else 0. Several rules take the highest.' }),
     $('h2', { text: 'Run' }), $('p', { text: 'Question: ' + R.question }), $('p', { text: 'Profile: ' + R.profile + ' · status: ' + R.run_status + ' · ' + R.date }),
     $('h2', { text: 'Rating basis' }), tbl(R.depth),
     R.crosscheck.length ? [$('h2', { text: 'Cross-check agreement' }), tbl(R.crosscheck)] : null,
@@ -181,46 +181,48 @@ function decision() {
       $('p', {}, paths.map(p => [$('strong', { text: p + ' ' }), String(R.decisions.filter(d => d.path === p).length) + '   '])),
       tbl(['Requirement', 'Priority', 'Path', 'Option', 'Effort', 'Status', 'Rationale'], R.decisions.map(d => [d.cap_id === 'overall' ? 'Overall' : d.cap_id + ' ' + d.capability, d.priority, d.path, d.option_names, d.effort, d.status, d.rationale])));
   }
-  if (R.knockouts.length) parts.push($('h2', { text: 'Must-have results' }), tbl(['Vendor', 'Requirement', 'Value', 'Result', 'Evidence'], R.knockouts.map(k => [k.vendor, k.cap_id + ' ' + k.capability, chip(k.value), k.result, k.evidence])));
+  if (R.knockouts.length) parts.push($('h2', { text: 'Must-have results' }), tbl(['Vendor', 'Requirement', 'Value', 'Result', 'Evidence', 'Verification'], R.knockouts.map(k => [k.vendor, k.cap_id + ' ' + k.capability, chip(k.value), k.result, k.evidence, k.verification])));
   if (R.commercials.length) parts.push($('h2', { text: 'Commercials' }), tbl(['Vendor', 'Pricing model', 'List price', 'Period', '3-year cost', 'Assumptions', 'Source'], R.commercials.map(c => [c.vendor_name, c.pricing_model, money(c.currency, c.list_price), c.period, money(c.currency, c.tco_3y), c.tco_assumptions, safeUrl(c.source_url) ? $('a', { href: c.source_url, target: '_blank', rel: 'noopener', text: 'source' }) : c.source_url]), [2, 4]));
   return $('div', { class: 'prose wide' }, parts);
 }
 
 function demand() {
-  if (!R.demand.length) return $('p', { text: 'No demand map in this run (demand.cjs).' });
   const storiesFor = (id) => R.stories.filter(s => s.cap_id === id);
   const box = $('div', { id: 'stories' });
-  function showStories(d) {
-    const ss = storiesFor(d.cap_id);
-    box.replaceChildren(...[$('h3', { text: d.cap_id + ' ' + d.capability }),
-      $('p', { class: 'meta', text: 'Native at ' + (d.native_at || 'no competitor') + ' · ' + (d.core_segments ? 'core in ' + d.core_segments : 'needed in ' + (d.needed_in_segments || 'no segment')) }),
-      ...(ss.length ? ss.map(s => $('div', { class: 'story' },
+  const story = s => $('div', { class: 'story' },
         $('p', {}, $('strong', { text: s.story_id + ' ' }), s.story),
         $('ul', {}, s.acceptance.map(a => $('li', { text: a }))),
         $('p', { class: 'meta', text: 'Seen at ' + s.seen_at.map(v => (vendorBySlug[v] || { name: v }).name).join(', ') + ' (' + s.commonality + ') · segments: ' + s.segments + ' · gap: ' + s.gap + ' · proposed path: ' + s.fix_path + ' · ' + s.status }),
         $('p', { class: 'meta', text: R.own_label + ' today: ' + s.own_today }),
-        $('details', {}, $('summary', { text: 'Sources (' + s.sources.length + ')' }), $('ul', {}, s.sources.map(u => $('li', {}, safeUrl(u) ? $('a', { href: u, target: '_blank', rel: 'noopener', text: u }) : u)))))) : [$('p', { class: 'meta', text: 'No stories written for this capability.' })])]);
+        $('details', {}, $('summary', { text: 'Sources (' + s.sources.length + ')' }), $('ul', {}, s.sources.map(u => $('li', {}, safeUrl(u) ? $('a', { href: u, target: '_blank', rel: 'noopener', text: u }) : u)))));
+  if (!R.demand.length) return $('div', { class: 'prose' }, R.capabilities.filter(c => storiesFor(c.id).length).map(c =>
+    $('div', {}, $('h3', { text: c.id + ' ' + c.capability }), storiesFor(c.id).map(story))));
+  function showStories(d) {
+    const ss = storiesFor(d.cap_id);
+    box.replaceChildren(...[$('h3', { text: d.cap_id + ' ' + d.capability }),
+      R.demand.length ? $('p', { class: 'meta', text: 'Native at ' + (d.native_at || 'no competitor') + ' · ' + (d.core_segments ? 'core in ' + d.core_segments : 'needed in ' + (d.needed_in_segments || 'no segment')) }) : null,
+      ...(ss.length ? ss.map(story) : [$('p', { class: 'meta', text: 'No stories written for this capability.' })])].filter(Boolean));
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  const bar = (share) => { const p = share === '' ? 0 : Math.round(100 * Number(share)); return $('td', { class: 'num' }, $('span', { class: 'bar' }, $('span', { style: 'width:' + p + '%' })), ' ' + (share === '' ? '' : p + '%')); };
-  const onlyGaps = $('input', { type: 'checkbox', checked: '' });
+  const bar = (share) => { const p = share == null || share === '' ? 0 : Math.round(100 * Number(share)); return $('td', { class: 'num' }, $('span', { class: 'bar' }, $('span', { style: 'width:' + p + '%' })), ' ' + (share == null || share === '' ? '' : p + '%')); };
+  const onlyGaps = $('input', { type: 'checkbox', ...(R.own && R.mode !== 'evaluation' ? { checked: '' } : {}) });
   const tb = $('tbody');
   function draw() {
     tb.replaceChildren(...R.demand.filter(d => !onlyGaps.checked || d.own_value === 'partial' || d.own_value === 'not found').map(d => {
       const n = storiesFor(d.cap_id).length;
-      const tr = $('tr', { class: 'click' }, $('td', { class: 'num', text: d.rank }), $('td', { text: d.cap_id + ' ' + d.capability }), $('td', {}, chip(d.own_value)), $('td', { class: 'num', text: d.vendors_native + ' of ' + d.vendors_total }), $('td', { class: 'num', text: fmt(d.top_tier_covered) }), bar(d.top_tier_covered_share), $('td', { class: 'num', text: n ? String(n) : '' }));
+      const tr = $('tr', { class: 'click' }, $('td', { class: 'num', text: d.rank ?? '' }), $('td', { text: d.cap_id + ' ' + d.capability }), $('td', {}, d.own_value ? chip(d.own_value) : null), $('td', { class: 'num', text: d.vendors_total == null ? '' : d.vendors_native + ' of ' + d.vendors_total }), $('td', { class: 'num', text: fmt(d.top_tier_covered) }), bar(d.top_tier_covered_share), $('td', { class: 'num', text: n ? String(n) : '' }));
       tr.addEventListener('click', () => showStories(d));
       return tr;
     }));
   }
   onlyGaps.addEventListener('change', draw); draw();
   return $('div', {},
-    $('p', { class: 'meta prose', text: 'What competitors have built shows what their clients asked for. Vendors native: how many competitors build the capability themselves. Covered: top-tier accounts whose detected system has it (native or integration), as a share of top-tier accounts with a detected vendor in the segments that need it. Click a row for its stories.' }),
-    $('div', { class: 'controls' }, $('label', {}, onlyGaps, ' Only gaps of the ' + R.own_label.toLowerCase())),
+    $('p', { class: 'meta prose', text: 'Vendors native: how many competitors build the capability themselves. Covered: top-tier accounts whose detected system has it (native or integration), as a share of top-tier accounts with a detected vendor in the segments that need it. Click a row for its stories.' }),
+    $('div', { class: 'controls' }, R.own && R.demand.length ? $('label', {}, onlyGaps, ' Only gaps of the ' + R.own_label.toLowerCase()) : null),
     $('table', {}, $('thead', {}, $('tr', {}, ['Rank', 'Capability', R.own_label, 'Vendors native', 'Top-tier covered', 'Share', 'Stories'].map((h, i) => $('th', { class: [0, 3, 4, 5, 6].includes(i) ? 'num' : '', text: h })))), tb), box);
 }
 
-const views = [['findings', 'Findings', findings], R.decisions.length || R.knockouts.length || R.commercials.length ? ['decision', 'Decision', decision] : null, ['matrix', R.mode === 'evaluation' ? 'Requirement matrix' : 'Feature matrix', matrix], ['fit', R.mode === 'evaluation' ? 'Fit' : 'Fit by segment', fit], R.gaps.length ? ['gaps', 'Gaps', gaps] : null, R.demand.length ? ['demand', 'Demand and stories', demand] : null, ['vendors', R.mode === 'evaluation' ? 'Options' : 'Vendors', vendors], ['method', 'Method and sources', method]].filter(Boolean);
+const views = [['findings', 'Findings', findings], R.decisions.length || R.knockouts.length || R.commercials.length ? ['decision', 'Decision', decision] : null, ['matrix', R.mode === 'evaluation' ? 'Requirement matrix' : 'Feature matrix', matrix], ['fit', R.mode === 'evaluation' ? 'Fit' : 'Fit by segment', fit], R.gaps.length ? ['gaps', 'Gaps', gaps] : null, R.demand.length || R.stories.length ? ['demand', R.demand.length ? 'Demand and stories' : 'Stories', demand] : null, ['vendors', R.mode === 'evaluation' ? 'Options' : 'Vendors', vendors], ['method', 'Method and sources', method]].filter(Boolean);
 const nav = document.querySelector('nav'), main = document.querySelector('main');
 for (const [id, label, fn] of views) {
   const sec = $('section', { id: 'v-' + id }, fn());
@@ -247,7 +249,7 @@ function main(runDir) {
 <style>${CSS}</style>
 </head>
 <body>
-<header><h1>${escHtml(R.title)}</h1><p>${escHtml([R.date, R.status_note].filter(Boolean).join(" · "))}</p></header>
+<header><h1>${escHtml(R.title)}</h1><p>${escHtml([R.date, R.run_status, R.status_note].filter(Boolean).join(" · "))}</p></header>
 <nav role="tablist"></nav>
 <main></main>
 <script type="application/json" id="data">${data}</script>

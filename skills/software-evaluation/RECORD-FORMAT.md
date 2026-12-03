@@ -1,6 +1,6 @@
 # Record format
 
-Every file of a run, who writes it and its columns. CSV files are RFC 4180: comma-separated, a header row, fields with commas, quotes or line breaks in double quotes. UTF-8. Dates are `YYYY-MM-DD`. Lists inside a CSV field use `;` unless a column says spaces. `check-run.cjs` checks the files marked "checked".
+Every file of a run, who writes it and its columns. CSV files are RFC 4180: comma-separated, a header row, fields with commas, quotes or line breaks in double quotes. UTF-8. Dates are `YYYY-MM-DD`. Lists inside a CSV field use `;` unless a column specifies spaces. `check-run.cjs` checks the files marked "checked".
 
 ## Run directory
 
@@ -67,7 +67,7 @@ Every file of a run, who writes it and its columns. CSV files are RFC 4180: comm
 |---|---|
 | `id` | Unique, for example `research-acme`, `verify-acme-1` |
 | `kind` | `collect`, `research`, `ratings`, `catalogue-critic`, `coverage-critic`, `crosscheck`, `verify`, `stories`, `story-check`, `claim-check`, `prose-check`, `case-for-current` |
-| `subject` | Vendor slug (collect, research), batch id (verify), capability id (stories, story-check) |
+| `subject` | Vendor slug (collect, research), batch id or `<slug>/<cap_id>/round-2` (verify), capability id (stories, story-check) |
 | `state` | `planned`, `running`, `done`, `deferred`, `blocked`, `dropped` |
 | `agent_id` | Required when running or done; matches `^[a-z0-9][a-z0-9_-]{0,63}$` |
 | `result` | Required when done: a file path relative to the run directory |
@@ -114,7 +114,7 @@ Written by `segments.cjs`.
 
 `vendor,cap_id,value,source_url,source_type,fetched,evidence`. Checked; also `check-run.cjs <run-dir> --fragment <file> --vendor <slug>` for one file.
 
-- One row per capability, no more.
+- One row per capability. Use the assigned vendor’s slug or listed name in the vendor field.
 - `value`: `native`, `integration`, `partial`, `not found`.
 - `source_url`: one or more URLs separated by spaces.
 - `source_type`: `docs`, `api reference`, `product page`, `partner page`, `review`, `archive copy`.
@@ -148,7 +148,7 @@ At the end of a run no page is still `needs_browser`.
 
 ## corrections.csv
 
-`vendor,cap_id,value,source_url,source_type,fetched,evidence,reason,agent_id`. Checked. `agent_id` is the verifier's id or `owner`. A verifier's correction needs a source URL and evidence; an owner's correction needs a reason. The last row for a cell counts.
+`vendor,cap_id,value,source_url,source_type,fetched,evidence,reason,agent_id`. Checked. `agent_id` is the verifier's id or `owner`. Each correction needs a source URL, type, date, evidence and reason. Keep private owner observations in owner-decisions.md. A change to a sampled rating needs a matching verification record. The last row for a cell counts.
 
 ## verification.json
 
@@ -187,7 +187,7 @@ Written by `build-matrices.cjs`. Do not edit them; change the inputs and run it 
 | `gaps.csv` | `cap_id, capability, own_value, core_in_segments, accounts_in_those_segments, top_tier_in_those_segments, competitors_native, own_evidence` |
 | `comparisons.csv` | `vendor, direction, cap_id, capability, vendor_value, own_value` |
 | `depth.csv` | `vendor, cells`, count per value, count per source type, `corrected, verified` |
-| `knockouts.csv` | `vendor, cap_id, capability, value, result, evidence`; `result` is `knockout` or `check` |
+| `knockouts.csv` | `vendor, cap_id, capability, value, result, evidence, verification`; `result` is `knockout` or `check` |
 
 ## Demand outputs
 
@@ -218,12 +218,12 @@ An array of `{ story_id, verifier_id, verdict, criteria: [{ n, result, note }] }
 |---|---|
 | `cap_id` | A requirement id, or `overall` for the whole decision |
 | `path` | `buy` (a new product), `integrate` (connect a product to the current system), `extend` (the current system or a bought product), `build` (in-house), `drop` (not pursued) |
-| `option` | Vendor slugs separated by `;`; required for buy, integrate and extend; empty for drop |
+| `option` | Vendor slugs separated by `;`; required for buy, integrate and extend; empty for build and drop |
 | `rationale` | Why, with the evidence |
 | `effort` | `S`, `M`, `L`, `XL`; required for build |
 | `status` | `proposed`, `accepted`, `changed`, `rejected` |
 
-An evaluation run with priorities needs a row for every `must` and `should` requirement at the end.
+Every evaluation needs priorities, one overall decision and a decision for each must and should requirement. Include one commercial row for each matrix option, including the current system when present.
 
 ## commercials.csv
 

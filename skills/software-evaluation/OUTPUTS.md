@@ -1,6 +1,6 @@
 # Outputs
 
-Phase 9, and output-only requests. The run writes one findings document by hand. The scripts turn it and the run files into four formats that hold the same content.
+Phase 9, and output-only requests. The run writes one findings document by hand. The renderers share the findings and provide different appendix views.
 
 ## Findings document
 
@@ -23,7 +23,7 @@ Supported Markdown: headings `#` to `####`, paragraphs, lists (nested by two spa
 Once per skill install, for the workbook and the Word document:
 
 ```sh
-cd <skill-dir>/scripts && bun install
+cd <skill-dir>/scripts && bun install --frozen-lockfile
 ```
 
 Then:
@@ -63,10 +63,10 @@ One self-contained file with the data embedded; it needs no server and no networ
 - **Fit by segment**: one table per scope, picked from a list.
 - **Gaps**: the current system's gaps with the competitors that have them.
 - **Demand and stories**: the demand map, and the stories per capability with their acceptance criteria and sources.
-- **Vendors**: profiles, installs and comparisons.
+- **Vendors**: profiles, installs and rating counts.
 - **Method and sources**: value definitions, weights, rating basis, cross-check and every source URL.
 
-To publish it as a claude.ai artifact: call the artifacts `guide` tool first, as its server requires, then publish `report/index.html` with `publish_files`. A new artifact is private to the owner; sharing it is the owner's choice. Before publishing, check that the page holds no account names or customer data the owner has not approved ([SKILL.md](SKILL.md), Execution boundary). The report holds segment counts and installed counts. It holds account names only where the findings name them.
+To publish it as a claude.ai artifact: call the artifacts `guide` tool first, as its server requires, then publish `report/index.html` with `publish_files`. Confirm the destination and visibility with the owner. Before publishing, check that the page holds no account names or customer data the owner has not approved ([SKILL.md](SKILL.md), Execution boundary). The report holds segment counts and installed counts. Inspect the entire embedded report before publication, including profiles, evidence, stories, free-text notes and cost assumptions. Get approval for the content and destination.
 
 ### Excel workbook
 
@@ -84,7 +84,7 @@ To publish it as a claude.ai artifact: call the artifacts `guide` tool first, as
 | Decision, Must-haves, Commercials | Evaluation runs |
 | Segments, Installed, Rating basis, Cross-check, Vendors | Reference tables |
 
-Fit cells carry both the formula and the computed value, so the file reads correctly in viewers that do not recalculate. Excel and LibreOffice recalculate on open. Headers are frozen, and the data sheets have filters.
+Fit cells carry both the formula and the computed value, so the file reads correctly in viewers that do not recalculate. The workbook requests recalculation when opened. If a viewer retains cached results after an external edit, recalculate in a spreadsheet application. Headers are frozen, and the data sheets have filters.
 
 ### Word and PDF
 

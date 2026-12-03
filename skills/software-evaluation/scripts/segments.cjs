@@ -29,8 +29,17 @@ function priorityWeights(runDir, meta) {
   const caps = readCsv(runFile(runDir, "capabilities.csv")).rows;
   if (!caps.length || !("priority" in caps[0])) throw new Error("accounts.csv is missing and capabilities.csv has no priority column");
   const pw = { ...DEFAULT_PRIORITY_WEIGHTS, ...(meta.priority_weights || {}) };
-  const label = meta.weight_label || "Overall";
-  writeCsv(runFile(runDir, "segment_weights.csv"), ["cap_id", "capability", "needed_by", label], caps.map((c) => [c.id, c.capability, c.needed_by, pw[c.priority] ?? 0]));
+  const label = meta.weight_label ?? "Overall";
+  if (typeof label !== "string" || !label.trim() || label !== label.trim() || ["cap_id", "capability", "needed_by", "_line", "_width", "__proto__"].includes(label)) throw new Error("invalid weight_label");
+  for (const [priority, w] of Object.entries(pw)) {
+    if (!Object.hasOwn(DEFAULT_PRIORITY_WEIGHTS, priority) || !Number.isSafeInteger(w) || w < 0 || (priority === "won't" && w !== 0)) {
+      throw new Error(`invalid priority weight for ${priority}`);
+    }
+  }
+  for (const c of caps) if (!Object.hasOwn(pw, c.priority)) throw new Error(`${c.id}: unknown priority ${c.priority}`);
+  if (!caps.some((c) => pw[c.priority] > 0)) throw new Error("no requirement has a positive weight");
+  writeCsv(runFile(runDir, "segment_weights.csv"), ["cap_id", "capability", "needed_by", label], caps.map((c) => [c.id, c.capability, c.needed_by, pw[c.priority]]));
+  for (const file of ["segments.csv", "segment_vendors.csv", "segments.md"]) fs.rmSync(runFile(runDir, file), { force: true });
   return { accounts: 0, segments: [label] };
 }
 
@@ -39,11 +48,14 @@ function main(runDir) {
   if (!fs.existsSync(runFile(runDir, "accounts.csv"))) return priorityWeights(runDir, meta);
   const high = (meta.thresholds && meta.thresholds.high) ?? 0.5;
   const low = (meta.thresholds && meta.thresholds.low) ?? 0.2;
+  if (![low, high].every(Number.isFinite) || low < 0 || low > high || high > 1) throw new Error("thresholds must satisfy 0 <= low <= high <= 1");
   const topTiers = new Set(meta.top_tiers || []);
   const { header, rows } = readCsv(runFile(runDir, "accounts.csv"));
   for (const col of ["account_id", "segment", "operations", "vendors"]) {
     if (!header.includes(col)) throw new Error(`accounts.csv: missing column ${col}`);
   }
+  if (!rows.length) throw new Error("accounts.csv has no accounts");
+  if (meta.mode === "evaluation") throw new Error("evaluation uses priority weights. Keep the account snapshot in inputs/.");
   const caps = readCsv(runFile(runDir, "capabilities.csv")).rows;
   const V = loadVendors(runDir);
 
@@ -62,7 +74,7 @@ function main(runDir) {
 
   const seen = new Set();
   const segs = new Map();
-  const order = [...(meta.segment_order || [])];
+  const order = [...new Set(meta.segment_order || [])];
   for (const r of rows) {
     if (!r.account_id) throw new Error(`accounts.csv line ${r._line}: empty account_id`);
     if (seen.has(r.account_id)) throw new Error(`accounts.csv line ${r._line}: duplicate account_id ${r.account_id}`);

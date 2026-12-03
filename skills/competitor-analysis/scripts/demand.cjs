@@ -36,7 +36,8 @@ function main(runDir) {
   const has = (slug, c) => ["native", "integration"].includes(cell.get(`${slug}\u0000${c}`));
 
   const accFile = runFile(runDir, "accounts.csv");
-  const accounts = fs.existsSync(accFile)
+  const hasAccounts = fs.existsSync(accFile);
+  const accounts = hasAccounts
     ? readCsv(accFile).rows.map((r) => {
         const systems = new Set();
         for (const n of splitList(r.vendors)) {
@@ -49,7 +50,7 @@ function main(runDir) {
       })
     : [];
   const ownAccounts = new Set();
-  if (fs.existsSync(accFile)) {
+  if (hasAccounts) {
     for (const r of readCsv(accFile).rows) {
       for (const n of splitList(r.vendors)) {
         const v = V.byName.get(n.toLowerCase());
@@ -65,7 +66,7 @@ function main(runDir) {
     const needSegs = segNames.filter((s) => w[s] >= 1);
     const coreSegs = segNames.filter((s) => w[s] >= 2);
     const native = competitors.filter((v) => cell.get(`${v.slug}\u0000${c.id}`) === "native");
-    const offering = competitors.filter((v) => ["native", "integration", "partial"].includes(cell.get(`${v.slug}\u0000${c.id}`)));
+    const offering = competitors.filter((v) => has(v.slug, c.id));
     let base = 0, covered = 0, baseTop = 0, coveredTop = 0;
     for (const s of segNames) {
       let sb = 0, sc = 0;
@@ -83,7 +84,7 @@ function main(runDir) {
           }
         }
       }
-      bySeg.push([c.id, c.capability, s, w[s] ?? 0, sb, sc, sb ? (sc / sb).toFixed(3) : ""]);
+      if (hasAccounts) bySeg.push([c.id, c.capability, s, w[s] ?? 0, sb, sc, sb ? (sc / sb).toFixed(3) : ""]);
     }
     rows.push({
       cap_id: c.id,
@@ -96,11 +97,11 @@ function main(runDir) {
       native_at: native.map((v) => v.name).join("; "),
       core_segments: coreSegs.join("; "),
       needed_in_segments: needSegs.join("; "),
-      accounts_with_detected_vendor: base,
-      accounts_covered: covered,
+      accounts_with_detected_vendor: hasAccounts ? base : "",
+      accounts_covered: hasAccounts ? covered : "",
       covered_share: base ? (covered / base).toFixed(3) : "",
-      top_tier_with_detected_vendor: baseTop,
-      top_tier_covered: coveredTop,
+      top_tier_with_detected_vendor: hasAccounts ? baseTop : "",
+      top_tier_covered: hasAccounts ? coveredTop : "",
       top_tier_covered_share: baseTop ? (coveredTop / baseTop).toFixed(3) : "",
     });
   }

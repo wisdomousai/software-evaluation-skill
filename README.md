@@ -12,11 +12,11 @@ Both run research and verification as a swarm of independent agents, and both re
 With the [Skills CLI](https://skills.sh):
 
 ```sh
-npx skills add https://github.com/wisdomousai/software-evaluation-skill --skill competitor-analysis
-npx skills add https://github.com/wisdomousai/software-evaluation-skill --skill software-evaluation
+bunx skills add https://github.com/wisdomousai/software-evaluation-skill --skill competitor-analysis --copy
+bunx skills add https://github.com/wisdomousai/software-evaluation-skill --skill software-evaluation --copy
 ```
 
-Add `--global` for a user-level installation. Each skill is self-contained, with its own `scripts/`; install either one alone. Before the first workbook or Word output, run `bun install` in the skill's `scripts/` folder.
+Add `--global` for a user-level installation. Each skill is self-contained, with its own `scripts/`; install either one alone. Before the first workbook or Word output, run `bun install --frozen-lockfile` in the skill's `scripts/` folder.
 
 ## Usage
 
@@ -61,7 +61,7 @@ Each skill has the same Node.js scripts in its `scripts/` folder, without depend
 | `sample-cells.cjs` | The blind verification sample and its batches |
 | `compare-crosscheck.cjs` | Agreement with an outside model's ratings |
 | `demand.cjs` | The demand map |
-| `check-run.cjs` | Validates every run file; `--final` checks that the run is complete |
+| `check-run.cjs` | Checks run records and required evidence of completion with `--final` |
 | `build-report.cjs` | `report/report.json` from the run files and `FINDINGS.md` |
 | `render-md.cjs`, `render-html.cjs`, `render-xlsx.cjs`, `render-docx.cjs` | The four formats; `render-docx.cjs --pdf` also converts with LibreOffice |
 

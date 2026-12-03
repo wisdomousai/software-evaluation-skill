@@ -75,6 +75,7 @@ async function main(runDir) {
   const caps = R.capabilities;
   const wb = new ExcelJS.Workbook();
   wb.creator = `${outputName(R)} skill`;
+  wb.calcProperties.fullCalcOnLoad = true;
   wb.created = new Date(R.date);
 
   // About
@@ -84,7 +85,7 @@ async function main(runDir) {
   const aboutRows = [
     [R.title, ""],
     ["Date", R.date],
-    ["Status", R.status_note || R.run_status],
+    ["Status", [R.run_status, R.status_note].filter(Boolean).join(" · ")],
     ["Question", R.question],
     ["Vendors", V.map((v) => v.name).join(", ")],
     ["Capabilities", `${caps.length} in ${new Set(caps.map((c) => c.group)).size} groups`],
@@ -173,7 +174,7 @@ async function main(runDir) {
   const evRows = [];
   for (const c of caps) for (const v of V) {
     const x = R.cells[v.slug][c.id];
-    const first = x.source_url.split(/[\s;]+/)[0];
+    const first = x.source_url.split(/\s+/)[0];
     evRows.push([c.id, c.capability, v.name, x.value, x.source_type, /^https?:\/\//.test(first) ? { text: x.source_url, hyperlink: first } : x.source_url, x.fetched, x.evidence, x.verification, x.corrected_from]);
   }
   table(ev, ["ID", "Capability", "Vendor", "Value", "Source type", "Source", "Fetched", "Evidence", "Verification", "Corrected from"], evRows, { widths: [6, 30, 20, 12, 13, 40, 11, 70, 13, 12], wrap: [7], freezeCols: 3 });
@@ -291,15 +292,15 @@ async function main(runDir) {
     );
   }
   plain("Decision", R.decisions.map((d) => ({ requirement: d.cap_id === "overall" ? "Overall" : `${d.cap_id} ${d.capability}`, priority: d.priority, path: d.path, option: d.option_names, effort: d.effort, status: d.status, rationale: d.rationale })), [36, 10, 11, 28, 8, 11, 80], [6]);
-  const kws = plain("Must-haves", R.knockouts, [26, 7, 34, 12, 11, 80], [5]);
+  const kws = plain("Must-haves", R.knockouts, [26, 7, 34, 12, 20, 80, 16], [5]);
   if (kws) R.knockouts.forEach((k, i) => styleValue(kws.getRow(i + 2).getCell(4), k.value));
   const mws = plain("Commercials", R.commercials.map((c) => ({ vendor: c.vendor_name, pricing_model: c.pricing_model, list_price: c.list_price, currency: c.currency, period: c.period, tco_3y: c.tco_3y, tco_assumptions: c.tco_assumptions, source_url: c.source_url, fetched: c.fetched, notes: c.notes })), [24, 28, 12, 9, 10, 12, 50, 40, 11, 40], [6, 9]);
-  if (mws) R.commercials.forEach((c, i) => { for (const k of [3, 6]) mws.getRow(i + 2).getCell(k).numFmt = "#,##0"; if (/^https?:\/\//.test(c.source_url)) mws.getRow(i + 2).getCell(8).value = { text: c.source_url, hyperlink: c.source_url }; });
+  if (mws) R.commercials.forEach((c, i) => { for (const k of [3, 6]) mws.getRow(i + 2).getCell(k).numFmt = "#,##0.00####"; if (/^https?:\/\//.test(c.source_url)) mws.getRow(i + 2).getCell(8).value = { text: c.source_url, hyperlink: c.source_url }; });
   plain("Segments", R.segments, [30, 11, 11, ...Object.keys(R.segments[0] || {}).slice(3).map(() => 14)]);
   plain("Installed", R.segment_vendors, [30, 30, 11, 11]);
   plain("Rating basis", R.depth, [26, ...Object.keys(R.depth[0] || {}).slice(1).map(() => 12)]);
   plain("Cross-check", R.crosscheck, [26, 10, 12, 10, 12, 12, 14]);
-  const vws = plain("Vendors", V.map((v) => ({ vendor: v.name, relation: ROLE_LABEL[v.role] || v.role, group: v.group, accounts_installed: String(v.installed.accounts), top_tier_installed: String(v.installed.top), website: v.website })), [26, 22, 30, 12, 12, 40]);
+  const vws = plain("Vendors", V.map((v) => ({ vendor: v.name, relation: ROLE_LABEL[v.role] || v.role, group: v.group, accounts_installed: v.installed.accounts, top_tier_installed: v.installed.top, website: v.website })), [26, 22, 30, 12, 12, 40]);
   if (vws) V.forEach((v, i) => { if (/^https:\/\//.test(v.website)) vws.getRow(i + 2).getCell(6).value = { text: v.website, hyperlink: v.website }; });
 
   const out = path.join(runDir, "report", `${outputName(R)}.xlsx`);

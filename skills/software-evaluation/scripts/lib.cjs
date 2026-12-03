@@ -27,6 +27,7 @@ function parseCsv(text) {
   let field = "";
   let quoted = false;
   let fieldStarted = false;
+  let closed = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
@@ -36,12 +37,15 @@ function parseCsv(text) {
           i++;
         } else {
           quoted = false;
+          closed = true;
         }
       } else {
         field += c;
       }
       continue;
     }
+    if (closed && ![",", "\r", "\n"].includes(c)) throw new Error("unexpected text after a quoted field");
+    if (c === '"' && fieldStarted) throw new Error("quote inside an unquoted field");
     if (c === '"' && !fieldStarted) {
       quoted = true;
       fieldStarted = true;
@@ -49,23 +53,26 @@ function parseCsv(text) {
       row.push(field);
       field = "";
       fieldStarted = false;
-    } else if (c === "\n") {
+      closed = false;
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
       row.push(field);
-      rows.push(row);
+      if (fieldStarted || row.length > 1) rows.push(row);
       row = [];
       field = "";
       fieldStarted = false;
-    } else if (c !== "\r") {
+      closed = false;
+    } else {
       field += c;
       fieldStarted = true;
     }
   }
   if (quoted) throw new Error("unterminated quoted field");
-  if (field !== "" || row.length) {
+  if (fieldStarted || row.length) {
     row.push(field);
     rows.push(row);
   }
-  return rows.filter((r) => !(r.length === 1 && r[0].trim() === ""));
+  return rows;
 }
 
 function readText(file) {
@@ -79,7 +86,11 @@ function readCsv(file) {
   const table = parseCsv(readText(file));
   if (!table.length) return { header: [], rows: [] };
   const header = table[0].map((h) => h.trim());
+  if (new Set(header).size !== header.length || header.some((h) => !h || ["_line", "_width", "__proto__"].includes(h))) {
+    throw new Error(`${file}: empty, duplicate or reserved CSV header`);
+  }
   const rows = table.slice(1).map((cells, index) => {
+    if (cells.length !== header.length) throw new Error(`${file}: record ${index + 2} has ${cells.length} fields, expected ${header.length}`);
     const row = { _line: index + 2, _width: cells.length };
     header.forEach((h, i) => {
       row[h] = (cells[i] ?? "").trim();
@@ -111,13 +122,13 @@ function readJsonIfExists(file, fallback) {
 
 /** Rounds half up, as Excel's ROUND does for positive numbers. */
 function roundHalfUp(x) {
-  return Math.floor(Math.round(x * 1e9) / 1e9 + 0.5);
+  return Math.round(Number(x.toPrecision(15)));
 }
 
 function scores(meta) {
   const s = { ...DEFAULT_SCORES, ...((meta && meta.scores) || {}) };
   for (const v of VALUES) {
-    if (typeof s[v] !== "number" || s[v] < 0 || s[v] > 1) throw new Error(`run-metadata.json scores.${v} must be a number from 0 to 1`);
+    if (!Number.isFinite(s[v]) || s[v] < 0 || s[v] > 1) throw new Error(`run-metadata.json scores.${v} must be a number from 0 to 1`);
   }
   return s;
 }
@@ -144,8 +155,8 @@ function parseRule(rule) {
     }
     const share = /^share:([a-z0-9_]+)=([^=]+)$/.exec(part);
     if (share) {
-      const values = share[2].split(",").map((v) => v.trim()).filter(Boolean);
-      if (values.length) {
+      const values = share[2].split(",").map((v) => v.trim());
+      if (values.every(Boolean)) {
         parts.push({ kind: "share", column: share[1], values });
         continue;
       }

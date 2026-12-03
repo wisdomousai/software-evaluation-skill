@@ -51,7 +51,7 @@ function main(runDir) {
   const R = JSON.parse(fs.readFileSync(path.join(runDir, "report", "report.json"), "utf8"));
   const V = R.vendors;
   const L = [`# ${R.title}`, ""];
-  if (R.status_note) L.push(`*${R.status_note}*`, "");
+  if (R.run_status || R.status_note) L.push([R.run_status, R.status_note].filter(Boolean).join(" · "), "");
   L.push(...blocks(R.findings));
   L.push("## Appendix", "");
 
@@ -71,7 +71,7 @@ function main(runDir) {
   for (const s of R.fit_scopes) {
     const rs = R.fit.filter((f) => f.scope === s.label);
     if (!rs.length) continue;
-    L.push(`### Fit by segment: ${s.label}`, "", `${s.caps.length} capabilities. Score 0 to 100, weighted by what the segment's accounts need.`, "");
+    L.push(`### Fit by segment: ${s.label}`, "", `${s.caps.length} capabilities. Score 0 to 100, weighted by ${R.segments.length ? "account segment" : "priority"}.`, "");
     L.push(...table(["Segment", "Accounts", ...V.map((v) => v.name)], rs.map((f) => [f.segment, f.accounts, ...V.map((v) => f.values[v.slug] ?? "")]), [1, ...V.map((_, i) => i + 2)]));
   }
 
@@ -81,7 +81,7 @@ function main(runDir) {
   }
   if (R.knockouts.length) {
     L.push("### Must-have results", "", "Must-have requirements a vendor rates not found (knockout) or partial (check).", "");
-    L.push(...table(["Vendor", "Requirement", "Value", "Result", "Evidence"], R.knockouts.map((k) => [k.vendor, `${k.cap_id} ${k.capability}`, k.value, k.result, k.evidence])));
+    L.push(...table(["Vendor", "Requirement", "Value", "Result", "Evidence", "Verification"], R.knockouts.map((k) => [k.vendor, `${k.cap_id} ${k.capability}`, k.value, k.result, k.evidence, k.verification])));
   }
   if (R.commercials.length) {
     L.push("### Commercials", "");
@@ -106,6 +106,7 @@ function main(runDir) {
         L.push(`#### ${cap} ${c ? c.capability : ""}`, "");
       }
       L.push(`**${s.story_id}** ${s.story}`, "", ...s.acceptance.map((a) => `- ${a}`), "");
+      L.push(s.sources.join("  "), "");
       L.push(`Seen at: ${s.seen_at.map((v) => (R.vendors.find((x) => x.slug === v) || { name: v }).name).join(", ")} (${s.commonality}). Segments: ${s.segments}. ${R.own_label} today: ${s.own_today} Gap: ${s.gap}. Proposed path: ${s.fix_path}. Status: ${s.status}.`, "");
     }
   }

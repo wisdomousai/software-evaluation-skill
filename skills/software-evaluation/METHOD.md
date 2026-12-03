@@ -6,7 +6,7 @@ Load this file for an explicit full evaluation or a refresh. Guidance mode uses 
 
 Resolve these before phase 1 and write them to `run-metadata.json` with `"mode": "evaluation"` ([RECORD-FORMAT.md](RECORD-FORMAT.md)):
 
-- **Skill directory**: the absolute directory of `SKILL.md`. The scripts are in `scripts/`. Run `bun install` there once before rendering a workbook or a Word document.
+- **Skill directory**: the absolute directory of `SKILL.md`. The scripts are in `scripts/`. During installation, prepare renderer dependencies there with `bun install --frozen-lockfile` before the run.
 - **Run directory**: the owner names it, or use `~/software-evaluation/<subject>/run-<N>`.
 - **Subject, question, date**: what is being decided, in the owner's words.
 - **Profile**: `quick`, `standard` (default) or `deep` ([Profiles](#profiles)).
@@ -20,6 +20,8 @@ Create `fragments/`, `features/`, `profiles/`, `sources/`, `briefs/`, `agents/`,
 The parent is the agent that coordinates the run. It writes every shared file: `run-metadata.json`, `vendors.json`, `capabilities.csv`, `fragments/`, `features/`, `profiles/`, `sources/`, `corrections.csv`, `verification.json`, `stories.csv`, `story-checks.json`, `decisions.csv`, `commercials.csv`, `progress.json`, `FINDINGS.md`, `owner-decisions.md`.
 
 Each delegated agent gets `agents/<agent-id>/` and writes only there. The parent checks a research agent's fragment with `check-run.cjs <run-dir> --fragment <file> --vendor <slug>` and copies the files into place. Agent ids match `^[a-z0-9][a-z0-9_-]{0,63}$`, for example `research-acme`, `verify-acme-1`. Give agents the paths of large files instead of their contents.
+
+If the runtime cannot launch independent agents, record the missing roles and end the full run as incomplete. If no usable public source can be saved for a vendor, record the collection failure and ask whether the owner wants to change the shortlist. A blocked collection cannot support a full column of negative ratings.
 
 ## Progress
 
@@ -37,7 +39,7 @@ Each delegated agent gets `agents/<agent-id>/` and writes only there. The parent
 1. **Question and scope.** Ask the owner one question at a time, each with a proposed answer: what is being decided and by when; the current system and what is wrong with it; who uses the result (stakeholder groups by role); constraints (budget, data location, security, contracts and notice periods); what must be handed over (a decision memo, an RFP, a vendor shortlist). Record them in `run-metadata.json` and `inputs/INTAKE.md`.
 2. **Requirements.** Build `capabilities.csv` from the owner's material ([Requirements](#requirements)). A catalogue critic reads the draft ([EVALUATION.md](EVALUATION.md), Catalogue critic). The owner confirms the list and every priority. Run `segments.cjs` for the priority weights.
 3. **Longlist and shortlist.** Propose candidates ([Options](#options)). The owner confirms the shortlist, usually three to six products plus the current system.
-4. **Source collection and research.** First the collection wave: one collector per product on a small, fast model saves the product's public documentation into `sources/<slug>/`, then one browser pass fetches the pages that need JavaScript ([RESEARCH.md](RESEARCH.md), Source collection). Then the research wave: one research agent per product, the current system included, in parallel ([RESEARCH.md](RESEARCH.md), Research brief). The profile adds the buyer facts in [Buyer facts](#buyer-facts).
+4. **Source collection and research.** First the collection wave: one collector per product on a small, fast model saves pages in its agent folder for the parent to merge into `sources/<slug>/`, then one browser pass fetches the pages that need JavaScript ([RESEARCH.md](RESEARCH.md), Source collection). Then the research wave: one research agent per product, the current system included, in parallel ([RESEARCH.md](RESEARCH.md), Research brief). The profile adds the buyer facts in [Buyer facts](#buyer-facts).
 5. **Coverage critic.** The coverage critic reads the feature inventories ([EVALUATION.md](EVALUATION.md), Coverage critic). Its proposals are requirements the buyer may have missed: features several candidates offer that the list does not mention. The owner decides whether each becomes a requirement and with which priority.
 6. **Blind verification.** `build-matrices.cjs`, then `sample-cells.cjs --profile <profile>`. The sample includes every knockout and, in `standard`, every must-have cell of a focus candidate ([EVALUATION.md](EVALUATION.md), Blind cell verification).
 7. **Scoring and knockouts.** `build-matrices.cjs`. Read `knockouts.csv` and `fit-matrix.csv` ([Scoring](#scoring)).
@@ -65,7 +67,9 @@ The evidence bar is the same in every profile. A `quick` run says in its finding
 
 When the owner sets a budget in agent invocations, record it in `run-metadata.json`. Reserve before each wave: one verifier per verification batch, one checker per story batch, the critics, the case for the current system and the claim check. Launch a wave only when its reservations fit. Work that does not fit is recorded as `deferred` in `progress.json` with the reason, and the run ends `incomplete`.
 
-Rough cost for 5 products and 40 requirements in `standard`: 5 collectors on a small model, 1 browser pass, 5 research agents, 1 catalogue critic, 1 to 2 coverage critics, about 10 verifiers, 1 to 2 second verifiers, 1 case for the current system, 2 story writers and 2 checkers, 1 claim checker. About 31 agent invocations, 6 of them on the small model.
+Rough cost for 5 products and 40 requirements in `standard`: 5 collectors on a small model, 1 browser pass, 5 research agents, 1 catalogue critic, 1 to 2 coverage critics, about 10 verifiers, 1 to 2 second verifiers, 1 case for the current system, 2 story writers and 2 checkers, 1 claim checker. This example uses 30 to 32 launches including the browser agent.
+
+Count each new agent launch, including retries, census work and extra coverage rounds. Track follow-up turns and page reads separately because they still consume time and tokens. Before opening a wave, reserve its agents and the remaining mandatory checks. If the estimate exceeds the limit, ask the owner to change the scope or budget. Record unfinished work and its effect on the result.
 
 ## Requirements
 
@@ -82,7 +86,7 @@ Before a requirement gets a priority, ask what it is for and who needs it. A req
 
 Keep musts few. A list where half the rows are musts knocks out every candidate and decides nothing; ask the owner to rank them.
 
-Weights come from the priority: must 3, should 2, could 1, won't 0 (`run-metadata.json` `priority_weights` can change them). Without `accounts.csv`, `segments.cjs` writes one weight column, `Overall` (`weight_label` renames it). When stakeholder groups disagree on a priority, record each group's view in `inputs/INTAKE.md` and let the owner set one priority.
+Weights come from the priority: must 3, should 2, could 1, won't 0 (`run-metadata.json` `priority_weights` can change them). Keep optional account lists under `inputs/`. In evaluation mode `segments.cjs` writes one priority weight column, `Overall` (`weight_label` renames it). When stakeholder groups disagree on a priority, record each group's view in `inputs/INTAKE.md` and let the owner set one priority.
 
 `needed_by` is `all` for most requirements in an evaluation.
 
@@ -117,14 +121,14 @@ These go into `profiles/<slug>.md` and, for security and data, into requirements
 
 `build-matrices.cjs` writes `fit-matrix.csv` with the priority-weighted fit per scope and `knockouts.csv` with every must-have an option rates `not found` (`knockout`) or `partial` (`check`).
 
-- A verified knockout removes the option from a buy path unless the gap can be closed by integration, extension or build. Say which in the decision.
+- A missing public reference leaves the must-have open even when two reviewers agree. Record the source of an explicit limitation, or ask the owner whether documented support is a condition of purchase. The owner decides whether to exclude the option or accept a documented workaround.
 - An unverified knockout is a question for the vendor, drafted in `inputs/vendor-questions.md` for the owner to send.
 - Fit compares options on documented coverage of the weighted requirements. It does not cover usability, service quality or implementation risk; the findings say what was not assessed.
 - `gaps.csv` lists the current system's gaps, which are the case for change. Without a current system it is empty.
 
 ## Commercials
 
-`commercials.csv` has one row per option. From the published pricing page: the pricing model (per user per month, per location, flat, `not public`), the list price, currency, period, source and date. The three-year cost `tco_3y` is optional and needs `tco_assumptions`: users or units, plan, list price or a quote, implementation and migration, integration work, and the current system's exit cost. Use only figures from public pages or the owner's documents, and name each in the assumptions.
+`commercials.csv` has one row per option. From the published pricing page: the pricing model (per user per month, per location, flat, `not public`), the list price, currency, period, source and date. The three-year cost `tco_3y` is optional and needs `tco_assumptions`: users or units, plan, list price or a quote, implementation and migration, integration work, and the current system's exit cost. Use a common currency, seat count and 36-month period across options. Itemise recurring charges by period and one-off costs once. State tax, discount and exchange-rate assumptions where relevant. Leave the total blank when a required input is unknown and name the missing input in notes. Require a source for each amount, including a documented zero.
 
 For the build path, the cost is the owner's to estimate. Give the effort size and the stories.
 
@@ -132,7 +136,7 @@ For the build path, the cost is the owner's to estimate. Give the effort size an
 
 `decisions.csv`: one row per must and should requirement, optionally for could requirements, and one `overall` row ([RECORD-FORMAT.md](RECORD-FORMAT.md)). Each row gives the path, the option, the rationale with the evidence (fit, knockouts, price) and `status` `proposed`. The owner review sets `accepted`, `changed` or `rejected`.
 
-Before proposing an overall path, a fresh agent builds the case for the current system: what it does well that the candidates lack, what a change would cost the users, what would be lost in migration. It is a `case-for-current` unit in `progress.json`. Write it to `agents/case-for-current/review.md` and answer it in the findings.
+When a current system exists, a fresh agent builds the case for keeping it before the overall proposal: what it does well that the candidates lack, what a change would cost the users, what would be lost in migration. It is a `case-for-current` unit in `progress.json`. Write it to `agents/case-for-current/review.md` and answer it in the findings. With `own: null`, omit this unit, its budget reservation and findings section. Rate and verify the candidates as usual.
 
 ## Findings
 
@@ -151,6 +155,8 @@ Before proposing an overall path, a fresh agent builds the case for the current 
 
 ## Refresh
 
+Set the run status to `in_progress` before changing evidence. Keep the original evidence and decisions in a dated snapshot in the run directory. Rebuild weights after catalogue or priority changes. Retire stale corrections and verdicts for changed research, regenerate the sample, and verify new or changed sampled cells. Preserve the blind record for unchanged cells. Recheck affected stories, costs and decisions. After a factual change, repeat the claim check, final check and requested exports. A format-only request uses the existing evidence.
+
 | Change | Redo |
 |---|---|
 | Add a candidate | Its collect unit, its research unit, its verification sample (knockouts and must-haves), scoring, its commercials row, the decision rows it affects, findings, claim check |
@@ -167,9 +173,9 @@ node <skill-dir>/scripts/build-matrices.cjs <run-dir>
 node <skill-dir>/scripts/check-run.cjs <run-dir> --final
 ```
 
-`--final` also requires a decision row for every must and should requirement. Record the exit statuses under `validation_checks` and set `run_status` as in a competitor analysis.
+`--final` also requires a decision row for every must and should requirement. Record the exit statuses under `validation_checks`. Check the run while its status is `in_progress`. Set it to `complete` after required work and checks succeed, or to `incomplete` with a reason. Build the final report and requested formats with that status and the latest owner decisions.
 
-## Things that go wrong
+## Failure handling
 
 - Writing requirements from one candidate's feature list, so that product wins by construction. Check the definitions for vendor terms.
 - Too many musts, or musts that are really preferences.

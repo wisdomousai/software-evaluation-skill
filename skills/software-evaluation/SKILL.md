@@ -1,6 +1,6 @@
 ---
 name: software-evaluation
-description: Answers which software product to buy, or whether to integrate, extend or build instead. Evaluate software tools, products or features against a requirement list for a buy, integrate, extend, build or drop decision, as in an RFP or a vendor selection. Rates the current system and the candidates from public sources, checks must-have knockouts, compares published pricing and three-year cost, and proposes a path per requirement. Research and verification run as a swarm of independent agents. Output as an Excel workbook, Markdown, an HTML page or artifact, or a Word or PDF document. Use for a question about one product or requirement, a full evaluation, a refresh, or a new output format.
+description: Answers which product to buy. Evaluate software for a buyer choosing a product or deciding whether to keep, integrate, extend or build a system. Use for vendor shortlists, RFP requirements, must-have checks, pricing, three-year costs, and updates or exports of an existing purchasing evaluation.
 ---
 
 # Software Evaluation
@@ -9,7 +9,7 @@ The question is which product to buy for a set of requirements, or whether to in
 
 ## Modes
 
-**Guidance is the default.** Loading this skill does not authorise a full run. Answer a focused question directly: "Does product X support SAML single sign-on?", "What does X cost for 50 users?", "Does X host data in the EU?". Read the vendor's public documentation, give the value (native, integration, partial or not found), the evidence, the URL and the date. Write no run files and start no agents.
+**Guidance is the default.** Loading this skill does not authorise a full run. Answer a focused question directly: "Does product X support SAML single sign-on?", "What does X cost for 50 users?", "Does X host data in the EU?". For a capability, give the rating, evidence, URL and date. For pricing or other facts, answer in the units requested and cite the dated source. Write no run files and start no agents.
 
 **Full run requires an explicit request** for an evaluation, a vendor selection, an RFP comparison or a build-or-buy decision. Read [METHOD.md](METHOD.md) first. A run is complete only with the run files, a passing `check-run.cjs --final`, independent verification, a decision row for every must and should requirement, and a claim check of the findings.
 
@@ -38,7 +38,7 @@ In RESEARCH.md, EVALUATION.md, STORIES.md, OUTPUTS.md and RECORD-FORMAT.md, "own
 - Every rating cites a public source: documentation, API reference, product page, partner listing, review or an archive copy. Prefer documentation over marketing pages.
 - "Not found" means not documented in the sources checked. A must-have rated not found is a knockout to verify, because the vendor may do it without documenting it. Unresolved knockouts become questions for the vendor, which the owner sends.
 - Prices come from published pricing pages with the date. A price that is not published is recorded as `not public`; never estimate it as if published.
-- Rate the current system from its documentation with the same rules as the candidates. What its users know goes into questions for the owner.
+- When a current system exists, rate it from its documentation with the same rules as the candidates. What its users know goes into questions for the owner.
 - Facts are your job. Decisions belong to the owner: the requirements and their priorities, the shortlist, the weights and the path. Proposed paths are labelled as suggestions.
 
 ## Execution boundary

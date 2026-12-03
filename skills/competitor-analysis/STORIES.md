@@ -1,6 +1,6 @@
 # Stories
 
-Phase 8. Competitors add features when their clients ask for them, so a capability that several vendors have built carries the requests behind it. Story agents read those implementations and write them back as user stories: who wants what and why, with acceptance criteria that each name the vendors that do it. The result is a backlog for a gap, built from what the market has shipped, with a source for every line.
+Use documented implementations to describe roles, actions and acceptance criteria. Confirm any inference about customer demand with the owner.
 
 In an evaluation run, stories are written for requirements whose decision is `build` or `extend`. They describe what the build has to do, from the options that already do it.
 
@@ -38,10 +38,10 @@ The agent:
 | `role` | Who wants it: customer, staff, manager, administrator, guest |
 | `segments` | Segments where the capability has weight, separated by `;` |
 | `story` | "As a <role>, I want <what> so that <why>." |
-| `acceptance` | One criterion per line inside the quoted field |
+| `acceptance` | One criterion per line, followed by the supporting vendor slug and source URL for each cited implementation |
 | `seen_at` | Vendor slugs that do the story, separated by spaces |
 | `commonality` | `table stakes`, `common` or `distinctive` (below) |
-| `own_today` | What the own product does today, from its cell evidence |
+| `own_today` | What the own product does today, from its cell evidence. With no current system, write `No current system` and use `missing` for the gap |
 | `gap` | `none`, `partial` or `missing` for the own product |
 | `fix_path` | Proposed path (below) |
 | `sources` | At least one URL per vendor in `seen_at`, separated by spaces |
@@ -49,9 +49,9 @@ The agent:
 
 ## Commonality
 
-Count among the vendors that offer the capability (native, integration or partial):
+Count distinct comparison vendors with native, integration or partial support. Exclude the own product or current system from this count.
 
-- **table stakes**: more than half of them do the story. A client switching from any of them expects it.
+- **table stakes**: at least two compared vendors do the story and they form a majority of those that offer the capability.
 - **common**: two or more do it, but not more than half.
 - **distinctive**: exactly one does it. It may be a differentiator to copy, or a niche to leave.
 
@@ -69,7 +69,7 @@ The writer proposes one path per story. It is a suggestion for the owner, and th
 
 ## Story checker brief
 
-A fresh agent that wrote no stories checks each batch. For every criterion it opens the cited sources and checks that each vendor in `seen_at` does what the criterion says. It writes `agents/story-check-<cap>/checks.json`, one entry per story:
+A fresh agent that wrote no stories checks each batch. For every criterion it opens the cited sources and checks the vendors and URLs named on that criterion. It writes `agents/story-check-<cap>/checks.json`, one entry per story:
 
 ```json
 { "story_id": "M04-S2", "verifier_id": "story-check-m04", "verdict": "verified",

@@ -80,7 +80,7 @@ function parseMarkdown(md) {
       blocks.push({ type: "list", ordered, items });
       continue;
     }
-    const para = [];
+    const para = [lines[i++].trim()];
     while (i < lines.length && lines[i].trim() && !/^(#{1,4})\s/.test(lines[i]) && !/^\s*\|/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i])) para.push(lines[i++].trim());
     blocks.push({ type: "paragraph", runs: inline(para.join(" ")) });
   }
@@ -97,12 +97,13 @@ function main(runDir) {
   const V = loadVendors(runDir);
   const caps = readCsv(runFile(runDir, "capabilities.csv")).rows.map(({ _line, _width, ...r }) => r);
   const matrix = readCsv(runFile(runDir, "feature-matrix.csv")).rows;
+  if (!caps.length || !V.matrix.length) throw new Error("report needs capabilities and matrix vendors");
   const findingsFile = runFile(runDir, "FINDINGS.md");
   if (!fs.existsSync(findingsFile)) throw new Error("FINDINGS.md is missing");
   const findings = parseMarkdown(fs.readFileSync(findingsFile, "utf8"));
   const titleBlock = findings[0] && findings[0].type === "heading" && findings[0].level === 1 ? findings.shift() : null;
 
-  const cells = {};
+  const cells = Object.create(null);
   for (const r of matrix) {
     (cells[r.vendor_slug] ||= {})[r.cap_id] = {
       value: r.value,
@@ -114,9 +115,13 @@ function main(runDir) {
       corrected_from: r.corrected_from,
     };
   }
+  for (const v of V.matrix) for (const c of caps) {
+    if (!VALUES.includes(cells[v.slug]?.[c.id]?.value)) throw new Error(`feature-matrix.csv: missing or invalid rating for ${v.slug}/${c.id}`);
+  }
   const sv = optionalCsv(runDir, "segment_vendors.csv");
   const installed = (name) => {
     const rows = sv.filter((r) => r.vendor === name);
+    if (!sv.length && !fs.existsSync(runFile(runDir, "accounts.csv"))) return { accounts: null, top: null };
     return { accounts: rows.reduce((a, r) => a + Number(r.accounts), 0), top: rows.reduce((a, r) => a + Number(r.top_tier_accounts), 0) };
   };
   const vendors = V.matrix.map((v) => {
@@ -139,23 +144,24 @@ function main(runDir) {
     weights[cap_id] = Object.fromEntries(Object.entries(segs).map(([k, v]) => [k, Number(v)]));
   }
   const fitRows = optionalCsv(runDir, "fit-matrix.csv");
+  if (!fitRows.length || !wRows.length) throw new Error("report needs fit-matrix.csv and segment_weights.csv with rows");
   const nameToSlug = new Map(V.matrix.map((v) => [v.name, v.slug]));
   const fit = fitRows.map((r) => ({
     scope: r.scope,
     segment: r.segment,
-    accounts: Number(r.accounts) || 0,
-    top: Number(r.top_tier_accounts) || 0,
+    accounts: r.accounts === "" ? null : Number(r.accounts),
+    top: r.top_tier_accounts === "" ? null : Number(r.top_tier_accounts),
     values: Object.fromEntries(Object.entries(r).filter(([k]) => nameToSlug.has(k)).map(([k, v]) => [nameToSlug.get(k), v === "" ? null : Number(v)])),
   }));
   const scopeDefs = meta.fit_scopes || { "all capabilities": "*" };
-  const sources = {};
-  for (const r of matrix) for (const u of r.source_url.split(/[\s;]+/).filter(Boolean)) ((sources[r.vendor_slug] ||= {})[u] ||= new Set()).add(r.source_type);
+  const sources = Object.create(null);
+  for (const r of matrix) for (const u of r.source_url.split(/\s+/).filter(Boolean)) ((sources[r.vendor_slug] ||= {})[u] ||= new Set()).add(r.source_type);
 
   const report = {
     format: "competitor-analysis-report/1",
-    title: (titleBlock && titleBlock.text) || meta.report_title || `Competitor analysis: ${meta.own_product || V.own}`,
+    title: (titleBlock && titleBlock.text) || meta.report_title || (meta.mode === "evaluation" ? "Software evaluation" : `Competitor analysis of ${meta.own_product || V.own}`),
     date: meta.date || new Date().toISOString().slice(0, 10),
-    status_note: meta.status_note || "",
+    status_note: [meta.status_note, meta.run_status === "incomplete" ? meta.incomplete_reason : ""].filter(Boolean).join(" · "),
     own: V.own || null,
     mode: meta.mode || "competitor",
     own_label: (meta.mode || "competitor") === "evaluation" ? "Current system" : "Own product",
@@ -178,13 +184,17 @@ function main(runDir) {
     depth: optionalCsv(runDir, "depth.csv"),
     crosscheck: optionalCsv(runDir, "crosscheck", "agreement.csv"),
     demand: optionalCsv(runDir, "demand.csv"),
-    knockouts: optionalCsv(runDir, "knockouts.csv"),
+    knockouts: optionalCsv(runDir, "knockouts.csv").map((r) => ({
+      ...r,
+      result: r.result === "knockout" ? "Open must-have" : "Check partial coverage",
+      verification: r.verification || cells[nameToSlug.get(r.vendor)]?.[r.cap_id]?.verification || "not sampled",
+    })),
     decisions: optionalCsv(runDir, "decisions.csv").map((d) => {
       const c = caps.find((x) => x.id === d.cap_id);
       return { ...d, capability: c ? c.capability : "Overall", priority: c ? c.priority || "" : "", option_names: d.option.split(/\s*;\s*/).filter(Boolean).map((s) => (V.bySlug.get(s) || { name: s }).name).join(", ") };
     }),
     commercials: optionalCsv(runDir, "commercials.csv").map((c) => ({ ...c, vendor_name: (V.bySlug.get(c.vendor) || { name: c.vendor }).name })),
-    stories: optionalCsv(runDir, "stories.csv").map((s) => ({ ...s, acceptance: s.acceptance.split("\n").map((x) => x.trim()).filter(Boolean), seen_at: s.seen_at.split(/[\s;]+/).filter(Boolean), sources: s.sources.split(/[\s;]+/).filter(Boolean) })),
+    stories: optionalCsv(runDir, "stories.csv").map((s) => ({ ...s, acceptance: s.acceptance.split("\n").map((x) => x.trim()).filter(Boolean), seen_at: s.seen_at.split(/[\s;]+/).filter(Boolean), sources: s.sources.split(/\s+/).filter(Boolean) })),
     ratings: optionalCsv(runDir, "ratings.csv"),
     sources: Object.fromEntries(Object.entries(sources).map(([v, m]) => [v, Object.entries(m).map(([url, t]) => ({ url, types: [...t] }))])),
   };

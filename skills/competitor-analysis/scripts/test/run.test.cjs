@@ -305,7 +305,7 @@ test("check-run.cjs checks stories and their independent checks", () => {
   assert.match(r.stderr, /checked by an agent that wrote stories/);
   assert.match(r.stderr, /one result per acceptance criterion/);
 
-  fs.writeFileSync(path.join(dir, "story-checks.json"), JSON.stringify([{ story_id: "M02-S1", verifier_id: "check-1", verdict: "verified", criteria: [{ verdict: "supported" }, { verdict: "supported" }] }]));
+  fs.writeFileSync(path.join(dir, "story-checks.json"), JSON.stringify([{ story_id: "M02-S1", verifier_id: "check-1", verdict: "verified", criteria: [{ n: 1, result: "supported" }, { n: 2, result: "supported" }] }]));
   r = run("check-run.cjs", dir);
   assert.equal(r.status, 0, r.stderr);
 
@@ -358,7 +358,8 @@ test("evaluation mode: priority weights, knockouts, decisions, commercials and a
   const fit = readCsv(path.join(dir, "fit-matrix.csv")).rows.find((x) => x.scope === "all requirements");
   assert.equal(fit.Zen, "86"); // (3 + 3 + 2*0.5 + 0.75) / 9 = 86.1
   const k = readCsv(path.join(dir, "knockouts.csv")).rows;
-  assert.deepEqual(k.map((x) => [x.vendor, x.cap_id, x.result]), [["Acme", "R02", "knockout"]]);
+  assert.ok(k.every((row) => row.verification === "not sampled"));
+  assert.deepEqual(k.map((x) => [x.vendor, x.cap_id, x.result]), [["Legacy CRM", "R01", "check"], ["Acme", "R02", "knockout"]]);
   assert.equal(readCsv(path.join(dir, "gaps.csv")).rows.length, 3); // legacy partial or not found on R01, R03, R04
   r = run("sample-cells.cjs", dir, "--profile", "standard");
   const s = JSON.parse(fs.readFileSync(path.join(dir, "briefs", "verification-sample.json"), "utf8"));
@@ -401,4 +402,245 @@ test("evaluation mode: priority weights, knockouts, decisions, commercials and a
     assert.ok(fs.existsSync(path.join(dir, "report", "software-evaluation.xlsx")));
     assert.ok(fs.existsSync(path.join(dir, "report", "software-evaluation.docx")));
   }
+});
+
+function saveJson(dir, file, data) {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
+}
+
+function loadJson(dir, file) {
+  return JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+}
+
+function noIncumbent() {
+  const dir = evalFixture();
+  const vendors = loadJson(dir, "vendors.json");
+  vendors.vendors = vendors.vendors.filter((v) => v.slug !== vendors.own);
+  vendors.own = null;
+  saveJson(dir, "vendors.json", vendors);
+  fs.unlinkSync(path.join(dir, "fragments/legacy.csv"));
+  return dir;
+}
+
+test("CSV record boundaries, ambiguous headers and malformed quoting", () => {
+  assert.deepEqual(parseCsv('a\rb\r\n""\r\n\r\n"c\rd"'), [["a"], ["b"], [""], ["c\rd"]]);
+  assert.throws(() => parseCsv('a,"b"c'), /after a quoted field/);
+  assert.throws(() => parseCsv('a,b"c'), /unquoted field/);
+  const dir = fixture();
+  for (const content of ["a,a\n1,2", "a,_line\n1,2", "a,b\n1,2,3"]) {
+    const file = path.join(dir, "bad.csv");
+    fs.writeFileSync(file, content);
+    assert.throws(() => readCsv(file));
+  }
+});
+
+test("priority and account weighting reject unusable inputs", () => {
+  const dir = evalFixture();
+  const meta = loadJson(dir, "run-metadata.json");
+  const segments = require("../segments.cjs").main;
+  for (const weights of [{ must: -1 }, { "won't": 1 }, { could: 1.5 }]) {
+    saveJson(dir, "run-metadata.json", { ...meta, priority_weights: weights });
+    assert.throws(() => segments(dir), /priority weight/);
+  }
+  saveJson(dir, "run-metadata.json", meta);
+  writeCsv(path.join(dir, "accounts.csv"), ["account_id", "segment", "operations", "vendors"], []);
+  assert.throws(() => segments(dir), /no accounts/);
+  writeCsv(path.join(dir, "accounts.csv"), ["account_id", "segment", "operations", "vendors"], [["a", "A", "", ""]]);
+  assert.throws(() => segments(dir), /priority weights/);
+  saveJson(dir, "run-metadata.json", { ...meta, thresholds: { low: 0.9, high: 0.1 } });
+  assert.throws(() => segments(dir), /thresholds/);
+  fs.unlinkSync(path.join(dir, "accounts.csv"));
+  fs.writeFileSync(path.join(dir, "segments.csv"), "old snapshot");
+  segments(dir);
+  assert.equal(fs.existsSync(path.join(dir, "segments.csv")), false);
+  const file = path.join(dir, "segment_weights.csv");
+  const w = readCsv(file);
+  writeCsv(file, w.header, [...w.rows, { ...w.rows[0], Overall: "" }]);
+  assert.match(require("../build-matrices.cjs").main(dir).problems.join(" "), /distinct capability rows.*invalid capability or weight/);
+});
+
+test("sampling respects the saved seed and rejects invalid batch sizes", () => {
+  const dir = evalFixture();
+  const sample = require("../sample-cells.cjs").main;
+  saveJson(dir, "run-metadata.json", { ...loadJson(dir, "run-metadata.json"), seed: 37 });
+  assert.equal(sample(dir, { profile: "quick" }).seed, 37);
+  for (const batch of [0, -1, 0.5, NaN]) assert.throws(() => sample(dir, { profile: "quick", batch }), /positive integer/);
+  assert.throws(() => sample(dir, { profile: "quick", seed: NaN }), /seed/);
+});
+
+test("cross-check counts one rating per cell across aliases", () => {
+  const dir = fixture();
+  require("../segments.cjs").main(dir);
+  require("../build-matrices.cjs").main(dir);
+  const file = path.join(dir, "outside.csv");
+  writeCsv(file, ["vendor", "cap_id", "value"], [["alpha", "M01", "native"], ["Alpha Suite", "M01", "partial"]]);
+  assert.throws(() => require("../compare-crosscheck.cjs").main(dir, file), /duplicate cross-check cell/);
+});
+
+test("partial ratings stay outside offering counts and missing account data stays blank", () => {
+  const dir = noIncumbent();
+  require("../segments.cjs").main(dir);
+  require("../build-matrices.cjs").main(dir);
+  require("../demand.cjs").main(dir);
+  const d = readCsv(path.join(dir, "demand.csv")).rows.find((r) => r.cap_id === "R03");
+  assert.deepEqual([d.vendors_native, d.vendors_offering, d.accounts_covered, d.own_value], ["1", "1", "", ""]);
+  assert.deepEqual(readCsv(path.join(dir, "gaps.csv")).rows, []);
+  assert.deepEqual(readCsv(path.join(dir, "comparisons.csv")).rows, []);
+});
+
+test("report parsing consumes unmatched pipe lines and refuses missing matrix cells", () => {
+  assert.deepEqual(parseMarkdown("| incomplete table")[0].runs, [{ text: "| incomplete table" }]);
+  const dir = fixture();
+  require("../segments.cjs").main(dir);
+  require("../build-matrices.cjs").main(dir);
+  fs.writeFileSync(path.join(dir, "FINDINGS.md"), "Findings");
+  const file = path.join(dir, "feature-matrix.csv");
+  const m = readCsv(file);
+  writeCsv(file, m.header, m.rows.slice(1));
+  assert.throws(() => require("../build-report.cjs").main(dir), /missing or invalid rating/);
+});
+
+test("a complete buyer evaluation without a current system passes before status is set", () => {
+  const dir = noIncumbent();
+  const units = [];
+  function unit(kind, subject, id) {
+    const result = `agents/${id}/result.json`;
+    saveJson(dir, result, { subject });
+    units.push({ kind, subject, id, state: "done", agent_id: id, result });
+  }
+  for (const { slug } of loadJson(dir, "vendors.json").vendors) {
+    unit("collect", slug, "collect-" + slug);
+    unit("research", slug, "research-" + slug);
+    const ratings = readCsv(path.join(dir, "fragments", slug + ".csv")).rows;
+    const index = ratings.map((r) => {
+      const folder = path.join("sources", slug);
+      const file = r.cap_id + ".md";
+      fs.mkdirSync(path.join(dir, folder), { recursive: true });
+      fs.writeFileSync(path.join(dir, folder, file), r.source_url + " " + today + "\n" + r.evidence);
+      return [r.source_url, r.cap_id, "docs", "", today, "fetch", "saved", file];
+    });
+    writeCsv(path.join(dir, "sources", slug, "index.csv"), ["url", "title", "source_type", "section", "fetched", "method", "status", "file"], index);
+    writeCsv(path.join(dir, "features", slug + ".csv"), ["vendor", "feature", "description", "nearest_cap", "source_url", "source_type", "fetched", "evidence"], []);
+    fs.mkdirSync(path.join(dir, "profiles"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "profiles", slug + ".md"), slug);
+  }
+  for (const kind of ["catalogue-critic", "coverage-critic", "claim-check"]) unit(kind, "all", kind);
+  require("../segments.cjs").main(dir);
+  assert.deepEqual(require("../build-matrices.cjs").main(dir).problems, []);
+  const sample = require("../sample-cells.cjs").main(dir, { profile: "standard" });
+  const entries = [];
+  for (const b of sample.batches) {
+    unit("verify", b.id, b.id);
+    const blind = b.cap_ids.map((id) => {
+      const value = sample.cells.find((c) => c.vendor === b.vendor && c.cap_id === id).value;
+      return { cap_id: id, blind_value: value, blind_evidence: "Read the reference", blind_source_url: `https://${b.vendor}.example/${id}` };
+    });
+    saveJson(dir, `agents/${b.id}/blind.json`, blind);
+    for (const r of blind) entries.push({ ...r, vendor: b.vendor, verifier_id: b.id, round: 1, research_value: r.blind_value, final_value: r.blind_value, verdict: "confirmed" });
+  }
+  saveJson(dir, "verification.json", entries);
+  saveJson(dir, "progress.json", { units });
+  writeCsv(path.join(dir, "decisions.csv"), ["cap_id", "path", "option", "rationale", "effort", "status"],
+    ["overall", "R01", "R02", "R03"].map((id) => [id, "buy", "zen", "See option evidence", "", "proposed"]));
+  writeCsv(path.join(dir, "commercials.csv"), ["vendor", "pricing_model", "list_price", "currency", "period", "source_url", "fetched", "tco_3y", "tco_assumptions", "notes"],
+    ["zen", "acme"].map((slug) => [slug, "not public", "", "", "", "", "", "", "", "Quote needed"]));
+  fs.writeFileSync(path.join(dir, "FINDINGS.md"), "# Evaluation\n\nPricing is open.\n");
+  require("../build-matrices.cjs").main(dir);
+  writeCsv(path.join(dir, "agents/claim-check/claims.csv"), ["line", "claim", "source", "result", "note"],
+    [["3", "Pricing is open.", "commercials.csv", "supported", ""]]);
+  const validate = () => require("../check-run.cjs").main([dir, "--final"]);
+  assert.deepEqual(validate(), []);
+  const first = entries[0];
+  const disputed = { ...first, verdict: "corrected", final_value: "partial", blind_value: "partial" };
+  const correctionHeader = ["vendor", "cap_id", "value", "source_url", "source_type", "fetched", "evidence", "reason", "agent_id"];
+  const correction = [first.vendor, first.cap_id, "partial", first.blind_source_url, "docs", today, "Limited coverage", "First review", first.verifier_id];
+  const correctionFile = path.join(dir, "corrections.csv");
+  writeCsv(correctionFile, correctionHeader, [correction]);
+  const blindFile = `agents/${first.verifier_id}/blind.json`;
+  const blindRows = loadJson(dir, blindFile);
+  saveJson(dir, blindFile, blindRows.map((r) => r.cap_id === first.cap_id ? { ...r, blind_value: "partial" } : r));
+  saveJson(dir, "verification.json", [disputed, ...entries.slice(1)]);
+  assert.match(validate().join(" "), /missing second verifier/);
+  const second = { ...first, round: 2, verifier_id: "review-again" };
+  unit("verify", first.vendor + "/" + first.cap_id + "/round-2", second.verifier_id);
+  saveJson(dir, "progress.json", { units });
+  saveJson(dir, "verification.json", [disputed, second, ...entries.slice(1)]);
+  writeCsv(correctionFile, correctionHeader, [correction, [first.vendor, first.cap_id, first.research_value, first.blind_source_url, "docs", today, "Confirmed scope", "Second review", second.verifier_id]]);
+  require("../build-matrices.cjs").main(dir);
+  assert.deepEqual(validate(), []);
+  const file = "briefs/verification-sample.json";
+  saveJson(dir, file, { ...sample, cells: [], batches: [] });
+  assert.match(validate().join(" "), /sample differs/);
+  saveJson(dir, file, sample);
+  saveJson(dir, `agents/${sample.batches[0].id}/blind.json`, []);
+  assert.match(validate().join(" "), /blind record missing/);
+  units[0].state = "deferred";
+  units[0].reason = "Budget";
+  saveJson(dir, "progress.json", { units });
+  assert.match(validate().join(" "), /deferred or blocked/);
+  fs.unlinkSync(path.join(dir, "commercials.csv"));
+  assert.match(validate().join(" "), /commercials.csv: missing/);
+});
+
+test("priority fit in the workbook carries the score formula and its cached value", async () => {
+  const dir = noIncumbent();
+  require("../segments.cjs").main(dir);
+  require("../build-matrices.cjs").main(dir);
+  fs.writeFileSync(path.join(dir, "FINDINGS.md"), "| Unfinished table");
+  const report = require("../build-report.cjs").main(dir);
+  assert.equal(report.title, "Software evaluation");
+  assert.equal(report.fit[0].accounts, null);
+  assert.equal(report.vendors[0].installed.accounts, null);
+  const out = await require("../render-xlsx.cjs").main(dir);
+  const wb = new (require("exceljs").Workbook)();
+  await wb.xlsx.readFile(out);
+  const fit = wb.getWorksheet("Fit").getCell("E3");
+  assert.match(fit.formula, /ROUND\(100\*SUMPRODUCT\(Weights!\$E\$2:\$E\$5,Weights!\$G\$2:\$G\$5,Scores!\$C\$2:\$C\$5\)/);
+  assert.equal(fit.result, 86);
+  assert.match(wb.getWorksheet("Scores").getCell("C2").formula, /MATCH\(Matrix!E2,Settings!/);
+  assert.equal(require("../lib.cjs").roundHalfUp(49.4999999998), 49);
+  assert.equal(require("../lib.cjs").roundHalfUp(49.5), 50);
+  assert.equal(require("../lib.cjs").roundHalfUp(100 * 0.575), 58);
+  const html = fs.readFileSync(require("../render-html.cjs").main(dir), "utf8");
+  assert.doesNotThrow(() => new (require("node:vm").Script)(html.split("<script>")[1].split("</script>")[0]));
+  const [doc] = await require("../render-docx.cjs").main(dir);
+  assert.ok(fs.statSync(doc).size > 5000);
+});
+
+test("corrections require an original cell and dated evidence, including owner corrections", () => {
+  const dir = fixture();
+  require("../segments.cjs").main(dir);
+  const file = path.join(dir, "corrections.csv");
+  const header = ["vendor", "cap_id", "value", "source_url", "source_type", "fetched", "evidence", "reason", "agent_id"];
+  const row = ["alpha", "M01", "native", "", "", "", "", "Owner review", "owner"];
+  writeCsv(file, header, [row]);
+  assert.match(require("../build-matrices.cjs").main(dir).problems.join(" "), /correction needs source/);
+  fs.unlinkSync(path.join(dir, "fragments/alpha.csv"));
+  writeCsv(file, header, [["alpha", "M01", "native", "https://alpha.example", "docs", today, "Documented", "Owner review", "owner"]]);
+  assert.match(require("../build-matrices.cjs").main(dir).problems.join(" "), /missing research cell/);
+});
+
+test("an index and a progress result must point to files inside their directory", () => {
+  const dir = fixture();
+  const idx = path.join(dir, "sources", "alpha", "index.csv");
+  writeCsv(idx, ["url", "title", "source_type", "section", "fetched", "method", "status", "file"],
+    [["https://alpha.example", "Alpha", "docs", "", today, "fetch", "saved", "../../vendors.json"]]);
+  assert.match(require("../check-run.cjs").main([dir, "--index", idx]).join(" "), /is missing/);
+  saveJson(dir, "progress.json", { units: [{ id: "review", agent_id: "review", kind: "research", state: "done", result: "fragments" }] });
+  assert.match(require("../check-run.cjs").main([dir]).join(" "), /result must name a file/);
+});
+
+test("PDF conversion needs a new file even when the converter exits successfully", { skip: process.platform === "win32" }, () => {
+  const dir = noIncumbent();
+  require("../segments.cjs").main(dir);
+  require("../build-matrices.cjs").main(dir);
+  fs.writeFileSync(path.join(dir, "FINDINGS.md"), "# Evaluation");
+  require("../build-report.cjs").main(dir);
+  fs.writeFileSync(path.join(dir, "report/software-evaluation.pdf"), "old PDF");
+  fs.writeFileSync(path.join(dir, "soffice"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const r = spawnSync(process.execPath, [path.join(DIR, "render-docx.cjs"), dir, "--pdf"], { env: { ...process.env, PATH: dir }, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /PDF conversion failed/);
+  assert.equal(fs.readFileSync(path.join(dir, "report/software-evaluation.pdf"), "utf8"), "old PDF");
 });

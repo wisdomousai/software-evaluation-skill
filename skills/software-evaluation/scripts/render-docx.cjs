@@ -38,7 +38,6 @@ const { VALUE_STYLE, VALUE_MEANING, fitStyle, ROLE_LABEL, outputName } = require
 
 const FONT = "Calibri";
 const LANDSCAPE_WIDTH = 16838 - 1600; // A4 landscape in twips, less the margins
-const PORTRAIT_WIDTH = 11906 - 2200;
 const HEADINGS = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4];
 
 function runs(rs, base = {}) {
@@ -152,7 +151,7 @@ async function main(runDir, { pdf = false } = {}) {
     appendix.push(simpleTable(["Requirement", "Priority", "Path", "Option", "Effort", "Status", "Rationale"], R.decisions.map((d) => [d.cap_id === "overall" ? "Overall" : `${d.cap_id} ${d.capability}`, d.priority, d.path, d.option_names, d.effort, d.status, d.rationale]), { widths: [2.6, 0.8, 0.9, 1.8, 0.6, 0.9, 4.4] }), gap());
   }
   if (R.knockouts.length) {
-    appendix.push(h("Must-have results", 2), simpleTable(["Vendor", "Requirement", "Value", "Result", "Evidence"], R.knockouts.map((k) => [k.vendor, `${k.cap_id} ${k.capability}`, { text: k.value, cellOpts: { bg: VALUE_STYLE[k.value].bg } }, k.result, k.evidence]), { widths: [1.8, 2.6, 1, 0.9, 5] }), gap());
+    appendix.push(h("Must-have results", 2), simpleTable(["Vendor", "Requirement", "Value", "Result", "Evidence", "Verification"], R.knockouts.map((k) => [k.vendor, `${k.cap_id} ${k.capability}`, { text: k.value, cellOpts: { bg: VALUE_STYLE[k.value].bg } }, k.result, k.evidence, k.verification]), { widths: [1.8, 2.6, 1, 1.4, 4, 1.3] }), gap());
   }
   if (R.commercials.length) {
     const money = (c, n) => (n ? `${c} ${Number(n).toLocaleString("en-US")}` : "");
@@ -161,11 +160,11 @@ async function main(runDir, { pdf = false } = {}) {
   for (const s of R.fit_scopes) {
     const rows = R.fit.filter((f) => f.scope === s.label);
     if (!rows.length) continue;
-    appendix.push(h(`Fit by segment: ${s.label}`, 2), p(`${s.caps.length} capabilities. Score 0 to 100, weighted by what each segment's accounts need.`, { size: 18 }));
+    appendix.push(h(`Fit by segment: ${s.label}`, 2), p(`${s.caps.length} capabilities. Score 0 to 100, weighted by ${R.segments.length ? "account segment" : "priority"}.`, { size: 18 }));
     appendix.push(
       simpleTable(
         ["Segment", "Accounts", ...vendorHead],
-        rows.map((f) => [f.segment, f.accounts.toLocaleString("en-US"), ...V.map((v) => {
+        rows.map((f) => [f.segment, f.accounts?.toLocaleString("en-US") ?? "", ...V.map((v) => {
           const n = f.values[v.slug];
           const st = fitStyle(n);
           return { text: n ?? "", cellOpts: { bg: st.bg, fg: st.fg, right: true } };
@@ -194,11 +193,12 @@ async function main(runDir, { pdf = false } = {}) {
       }
       appendix.push(new Paragraph({ children: [new TextRun({ text: s.story_id + " ", bold: true, font: FONT }), new TextRun({ text: s.story, font: FONT })], spacing: { before: 120, after: 60 } }));
       for (const a of s.acceptance) appendix.push(new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: a, font: FONT, size: 19 })] }));
+      appendix.push(p(s.sources.join("  "), { size: 18 }));
       appendix.push(p(`Seen at ${s.seen_at.map((v) => (V.find((x) => x.slug === v) || { name: v }).name).join(", ")} (${s.commonality}). Segments: ${s.segments}. ${R.own_label} today: ${s.own_today} Gap: ${s.gap}. Proposed path: ${s.fix_path}. Status: ${s.status}.`, { size: 18, color: "4B5563" }));
     }
   }
   appendix.push(h("Vendors", 2));
-  appendix.push(simpleTable(["Vendor", "Relation", "Accounts installed", "Website"], V.map((v) => [v.name, ROLE_LABEL[v.role] || v.role, v.installed.accounts.toLocaleString("en-US"), v.website]), { right: [2], widths: [2, 2, 1, 3] }), gap());
+  appendix.push(simpleTable(["Vendor", "Relation", "Accounts installed", "Website"], V.map((v) => [v.name, ROLE_LABEL[v.role] || v.role, v.installed.accounts?.toLocaleString("en-US") ?? "", v.website]), { right: [2], widths: [2, 2, 1, 3] }), gap());
   if (R.depth.length) {
     const keys = Object.keys(R.depth[0]);
     appendix.push(h("Rating basis", 2), simpleTable(keys.map((k) => k.replace(/_/g, " ")), R.depth.map((d) => keys.map((k) => d[k])), { right: keys.map((_, i) => i).slice(1), widths: [2.5, ...keys.slice(1).map(() => 1)] }), gap());
@@ -222,7 +222,7 @@ async function main(runDir, { pdf = false } = {}) {
         footers: { default: footer },
         children: [
           new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: R.title, font: FONT })] }),
-          p([R.date, R.status_note].filter(Boolean).join(" · "), { color: "6B7280" }),
+          p([R.date, R.run_status, R.status_note].filter(Boolean).join(" · "), { color: "6B7280" }),
           ...blocks(R.findings),
         ],
       },
@@ -237,10 +237,21 @@ async function main(runDir, { pdf = false } = {}) {
   fs.writeFileSync(out, await Packer.toBuffer(doc));
   const files = [out];
   if (pdf) {
-    const r = spawnSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", path.dirname(out), out], { encoding: "utf8", timeout: 180000 });
-    if (r.error && r.error.code === "ENOENT") console.error("render-docx: LibreOffice (soffice) not found, PDF skipped");
-    else if (r.status !== 0) throw new Error(`soffice failed: ${(r.stderr || r.error || "").toString().slice(0, 300)}`);
-    else files.push(out.replace(/\.docx$/, ".pdf"));
+    const temp = fs.mkdtempSync(path.join(path.dirname(out), ".pdf-"));
+    try {
+      const profile = require("node:url").pathToFileURL(path.join(temp, "profile")).href;
+      const r = spawnSync("soffice", [`-env:UserInstallation=${profile}`, "--headless", "--convert-to", "pdf", "--outdir", temp, out], { encoding: "utf8", timeout: 180000 });
+      const target = out.replace(/\.docx$/, ".pdf");
+      const converted = path.join(temp, path.basename(target));
+      if (r.error?.code === "ENOENT") console.error("render-docx: LibreOffice (soffice) not found, PDF skipped");
+      else if (r.status !== 0 || !fs.existsSync(converted) || !fs.statSync(converted).size) throw new Error(`PDF conversion failed. ${r.stderr || r.error || r.stdout || ""}`);
+      else {
+        fs.renameSync(converted, target);
+        files.push(target);
+      }
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
   }
   return files;
 }
