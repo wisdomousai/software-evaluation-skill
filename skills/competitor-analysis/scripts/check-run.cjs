@@ -29,7 +29,7 @@ const PATHS = ["buy", "integrate", "extend", "build", "drop"];
 const EFFORTS = ["", "S", "M", "L", "XL"];
 const DECISION_STATES = ["proposed", "accepted", "changed", "rejected"];
 const COMMERCIAL_HEADER = ["vendor", "pricing_model", "list_price", "currency", "period", "source_url", "fetched", "tco_3y", "tco_assumptions", "notes"];
-const UNIT_KINDS = ["research", "ratings", "catalogue-critic", "coverage-critic", "crosscheck", "verify", "stories", "story-check", "claim-check", "prose-check", "case-for-current"];
+const UNIT_KINDS = ["collect", "research", "ratings", "catalogue-critic", "coverage-critic", "crosscheck", "verify", "stories", "story-check", "claim-check", "prose-check", "case-for-current"];
 const FEATURE_HEADER = ["vendor", "feature", "description", "nearest_cap", "source_url", "source_type", "fetched", "evidence"];
 const STORY_HEADER = ["story_id", "cap_id", "role", "segments", "story", "acceptance", "seen_at", "commonality", "own_today", "gap", "fix_path", "sources", "status"];
 const COMMONALITY = ["table stakes", "common", "distinctive"];
@@ -40,6 +40,9 @@ const STORY_ID = /^[A-Z]{1,3}[0-9]{2}-S[0-9]{1,2}$/;
 const UNIT_STATES = ["planned", "running", "done", "deferred", "blocked", "dropped"];
 const VERDICTS = ["confirmed", "corrected", "unverifiable", "owner_question"];
 const URL = /^https?:\/\/[^\s]+$/;
+const INDEX_HEADER = ["url", "title", "source_type", "section", "fetched", "method", "status", "file"];
+const FETCH_METHODS = ["fetch", "browser", "archive", ""];
+const PAGE_STATES = ["saved", "needs_browser", "login_required", "not_found", "blocked", "skipped"];
 const MAX_EVIDENCE = 400;
 
 function checkCatalogue(runDir, err) {
@@ -146,6 +149,44 @@ function checkFragment(file, slug, ids, err) {
   }
   for (const id of ids) if (!seen.has(id)) err(`${name}: no row for ${id}`);
   if (slug && !SLUG.test(slug)) err(`${name}: file name must be <vendor-slug>.csv`);
+}
+
+/** sources/<slug>/index.csv: one row per page a collector found. Files are relative to the index. */
+function checkIndex(file, err, final) {
+  const name = path.relative(path.dirname(path.dirname(path.dirname(file))), file);
+  const t = readCsv(file);
+  if (t.header.join(",") !== INDEX_HEADER.join(",")) return err(`${name}: header must be ${INDEX_HEADER.join(",")}`);
+  const seen = new Set();
+  const today = new Date().toISOString().slice(0, 10);
+  let open = 0;
+  for (const r of t.rows) {
+    const at = `${name} line ${r._line}`;
+    if (r._width !== t.header.length) err(`${at}: ${r._width} fields, header has ${t.header.length}`);
+    if (!URL.test(r.url)) err(`${at}: url ${JSON.stringify(r.url)} is not a URL`);
+    if (seen.has(r.url)) err(`${at}: url listed twice`);
+    seen.add(r.url);
+    if (!SOURCE_TYPES.includes(r.source_type)) err(`${at}: source_type must be one of ${SOURCE_TYPES.join(", ")}`);
+    if (!PAGE_STATES.includes(r.status)) err(`${at}: status must be one of ${PAGE_STATES.join(", ")}`);
+    if (!FETCH_METHODS.includes(r.method)) err(`${at}: method must be fetch, browser, archive or empty`);
+    if (r.status === "saved") {
+      if (!r.method) err(`${at}: a saved page needs its method`);
+      if (!DAY.test(r.fetched) || r.fetched > today) err(`${at}: fetched must be a past YYYY-MM-DD`);
+      if (!r.file || !fs.existsSync(path.join(path.dirname(file), r.file))) err(`${at}: file ${JSON.stringify(r.file)} is missing`);
+    }
+    if (r.status === "needs_browser") open++;
+  }
+  if (final && open) err(`${name}: ${open} pages still need the browser pass`);
+}
+
+function checkSources(runDir, cat, err, final) {
+  const dir = runFile(runDir, "sources");
+  if (!fs.existsSync(dir)) return;
+  for (const slug of fs.readdirSync(dir)) {
+    const idx = path.join(dir, slug, "index.csv");
+    if (!fs.statSync(path.join(dir, slug)).isDirectory() || !fs.existsSync(idx)) continue;
+    if (!cat.slugs.has(slug)) err(`sources/${slug}: no vendor with slug ${slug}`);
+    checkIndex(idx, err, final);
+  }
 }
 
 function checkFragments(runDir, cat, err) {
@@ -356,6 +397,9 @@ function checkFinal(runDir, cat, frag, units, err) {
     if (!units.some((u) => u.kind === "research" && u.subject === v.slug && u.state === "done")) err(`progress.json: no finished research unit for ${v.slug}`);
     if (!frag.files.includes(v.slug)) err(`fragments/${v.slug}.csv: missing`);
   }
+  for (const v of cat.list.filter((x) => x.in_matrix)) {
+    if (!units.some((u) => u.kind === "collect" && u.subject === v.slug && ["done", "deferred", "blocked", "dropped"].includes(u.state))) err(`progress.json: no collect unit for ${v.slug}`);
+  }
   for (const kind of ["coverage-critic", "claim-check"]) if (!units.some((u) => u.kind === kind && u.state === "done")) err(`progress.json: no finished ${kind} unit`);
   const sampleFile = runFile(runDir, "briefs", "verification-sample.json");
   if (fs.existsSync(sampleFile)) {
@@ -373,6 +417,11 @@ function main(args) {
   const runDir = args[0];
   const errors = [];
   const err = (m) => errors.push(m);
+  const k = args.indexOf("--index");
+  if (k > 0) {
+    checkIndex(path.resolve(args[k + 1]), err, false);
+    return errors;
+  }
   const i = args.indexOf("--fragment");
   if (i > 0) {
     const caps = readCsv(runFile(runDir, "capabilities.csv")).rows;
@@ -386,6 +435,7 @@ function main(args) {
   const units = checkProgress(runDir, err);
   checkVerification(runDir, cat, frag, units, err, final);
   checkFeatures(runDir, cat, err);
+  checkSources(runDir, cat, err, final);
   checkStories(runDir, cat, units, err, final);
   checkDecisions(runDir, cat, err, final);
   checkCommercials(runDir, cat, err);
@@ -395,7 +445,7 @@ function main(args) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  if (!args[0] || args[0].startsWith("--")) usage("Usage: node check-run.cjs <run-dir> [--final] | <run-dir> --fragment <file.csv> --vendor <slug>");
+  if (!args[0] || args[0].startsWith("--")) usage("Usage: node check-run.cjs <run-dir> [--final] | <run-dir> --fragment <file.csv> --vendor <slug> | <run-dir> --index <sources/slug/index.csv>");
   let errors;
   try {
     errors = main(args);

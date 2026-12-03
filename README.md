@@ -39,7 +39,7 @@ A full run writes to a run directory outside the skill (`~/competitor-analysis/<
 
 1. **Scope.** Intake questions; the account base and its segments (competitor analysis) or the requirements with priorities (evaluation).
 2. **Catalogue.** A capability or requirement list with testable definitions, read by a catalogue critic.
-3. **Research.** One agent per product reads its public documentation and rates every capability with a source, a date and evidence. It also lists every feature the vendor documents.
+3. **Collection and research.** One collector per product, on a small and fast model such as Claude Haiku, saves the product's public documentation: help centre, API reference, release notes, pricing, integration and security pages. Pages that need JavaScript are fetched in one headless `agent-browser` pass. One research agent per product then rates every capability from those pages with a source, a date and evidence, and lists every feature the vendor documents.
 4. **Coverage.** A critic reads all feature lists and proposes capabilities several vendors have that the catalogue misses.
 5. **Verification.** Fresh agents rate a sample of cells blind, then compare with the research. Corrections are recorded with their source.
 6. **Scoring.** Weighted fit per segment or priority, gaps, knockouts, and the demand map: how many vendors build each capability and how many target accounts already run a system that has it.

@@ -18,7 +18,7 @@ Every file of a run, who writes it and its columns. CSV files are RFC 4180: comm
   fragments/<slug>.csv       parent, copied from research agents
   features/<slug>.csv        parent, copied from research agents
   profiles/<slug>.md         parent, copied from research agents
-  sources/<slug>/            parent, copied from research agents
+  sources/<slug>/            parent: index.csv and pages/, copied from collectors and research agents
   crosscheck/                compare-crosscheck.cjs
   corrections.csv            parent, from verifiers and the owner
   verification.json          parent, from verifiers
@@ -66,8 +66,8 @@ Every file of a run, who writes it and its columns. CSV files are RFC 4180: comm
 | Field | Content |
 |---|---|
 | `id` | Unique, for example `research-acme`, `verify-acme-1` |
-| `kind` | `research`, `ratings`, `catalogue-critic`, `coverage-critic`, `crosscheck`, `verify`, `stories`, `story-check`, `claim-check`, `prose-check`, `case-for-current` |
-| `subject` | Vendor slug (research), batch id (verify), capability id (stories, story-check) |
+| `kind` | `collect`, `research`, `ratings`, `catalogue-critic`, `coverage-critic`, `crosscheck`, `verify`, `stories`, `story-check`, `claim-check`, `prose-check`, `case-for-current` |
+| `subject` | Vendor slug (collect, research), batch id (verify), capability id (stories, story-check) |
 | `state` | `planned`, `running`, `done`, `deferred`, `blocked`, `dropped` |
 | `agent_id` | Required when running or done; matches `^[a-z0-9][a-z0-9_-]{0,63}$` |
 | `result` | Required when done: a file path relative to the run directory |
@@ -125,9 +125,26 @@ Written by `segments.cjs`.
 
 `vendor,feature,description,nearest_cap,source_url,source_type,fetched,evidence`. Checked. `nearest_cap` is a capability id or `none`.
 
-## profiles/<slug>.md and sources/<slug>/
+## profiles/<slug>.md
 
-Profile: Markdown in the subset in [OUTPUTS.md](OUTPUTS.md). Shown in the Vendors view. Sources: one text copy per cited page, first line the URL and the date fetched.
+Markdown in the subset in [OUTPUTS.md](OUTPUTS.md). Shown in the Vendors view.
+
+## sources/<slug>/
+
+`pages/` holds one Markdown text copy per saved page, first line the URL and the date fetched. `index.csv` lists every page the collector and the research agent found. Checked; also `check-run.cjs <run-dir> --index <file>` for one file.
+
+| Column | Content |
+|---|---|
+| `url` | The page, listed once |
+| `title` | The page title |
+| `source_type` | As in fragments: `docs`, `api reference`, `product page`, `partner page`, `review`, `archive copy` |
+| `section` | The documentation section, such as "Billing" or "API" |
+| `fetched` | Date saved; required when saved |
+| `method` | `fetch`, `browser` or `archive`; required when saved |
+| `status` | `saved`, `needs_browser`, `login_required`, `not_found`, `blocked`, `skipped` (over the page limit) |
+| `file` | Path of the saved copy, relative to the folder, such as `pages/help-example-com-billing.md` |
+
+At the end of a run no page is still `needs_browser`.
 
 ## corrections.csv
 

@@ -182,6 +182,25 @@ test("check-run.cjs passes a valid run, flags bad fragments and enforces --final
   assert.equal(r.status, 1);
   assert.match(r.stderr, /still planned or running/);
   assert.match(r.stderr, /no finished coverage-critic unit/);
+  assert.match(r.stderr, /no collect unit for alpha/);
+
+  const src = path.join(dir, "sources", "alpha");
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, "help-billing.md"), "https://alpha.example/help/billing " + today + "\n\nBilling help");
+  const ih = ["url", "title", "source_type", "section", "fetched", "method", "status", "file"];
+  writeCsv(path.join(src, "index.csv"), ih, [
+    ["https://alpha.example/help/billing", "Billing", "docs", "Help centre", today, "fetch", "saved", "help-billing.md"],
+    ["https://alpha.example/app", "App", "product page", "", "", "", "needs_browser", ""],
+  ]);
+  r = run("check-run.cjs", dir);
+  assert.equal(r.status, 0, r.stderr);
+  r = run("check-run.cjs", dir, "--final");
+  assert.match(r.stderr, /1 pages still need the browser pass/);
+  writeCsv(path.join(src, "index.csv"), ih, [["https://alpha.example/help/billing", "Billing", "docs", "", today, "", "saved", "gone.md"]]);
+  r = run("check-run.cjs", dir, "--index", path.join(src, "index.csv"));
+  assert.equal(r.status, 1);
+  for (const m of [/needs its method/, /file "gone.md" is missing/]) assert.match(r.stderr, m);
+  fs.rmSync(path.join(dir, "sources"), { recursive: true });
 
   const bad = path.join(dir, "bad.csv");
   writeCsv(bad, ["vendor", "cap_id", "value", "source_url", "source_type", "fetched", "evidence"], [

@@ -5,7 +5,7 @@ description: Answers which software product to buy, or whether to integrate, ext
 
 # Software Evaluation
 
-The question is which product to buy for a set of requirements, or whether to integrate, extend the current system or build. The method rates a current system and a shortlist of candidate products on the buyer's requirements. One agent researches each product from public documentation and cites a source for every rating. Fresh agents check a sample of the ratings blind, with every must-have knockout in the sample. Requirements are weighted by priority (must, should, could, won't). The result is a path for each requirement and for the decision as a whole: buy a new product, integrate one with the current system, extend the current system or a bought product, build in-house, or drop the requirement.
+The question is which product to buy for a set of requirements, or whether to integrate, extend the current system or build. The method rates a current system and a shortlist of candidate products on the buyer's requirements. Collector agents on a small, fast model first save each product's public documentation (help centre, API reference, release notes, pricing, security and integration pages), using a headless browser for pages that need one. One research agent per product then rates it from those pages and cites a source for every rating. Fresh agents check a sample of the ratings blind, with every must-have knockout in the sample. Requirements are weighted by priority (must, should, could, won't). The result is a path for each requirement and for the decision as a whole: buy a new product, integrate one with the current system, extend the current system or a bought product, build in-house, or drop the requirement.
 
 ## Modes
 

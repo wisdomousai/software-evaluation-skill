@@ -1,6 +1,6 @@
 # Research
 
-Covers phases 1 to 3 of a full run: intake, the account base, vendor selection, the capability catalogue and the research brief.
+Covers phases 1 to 3 of a full run: intake, the account base, vendor selection, the capability catalogue, source collection and the research brief.
 
 ## Intake
 
@@ -92,24 +92,42 @@ Draft the catalogue from three sources at once:
 
 `run-metadata.json` `scores` can change the scores for a run. Record why in the findings.
 
+## Source collection
+
+Before any rating, collector agents gather each vendor's public documentation into the run directory. Research agents then read a complete local copy instead of searching page by page, and verifiers and story writers can check the same pages later.
+
+Collection is reading and saving, with no judgement about capabilities, so it runs on a small, fast model (for example Claude Haiku): one collector per matrix vendor, the own product included, all in one wave. Write each brief to `briefs/collect-<slug>.md`. A brief contains the vendor's name, slug, website and aliases, the page limit of the profile ([METHOD.md](METHOD.md), Profiles), the agent's folder `agents/collect-<slug>/`, and the execution boundary.
+
+The collector:
+
+1. Finds the documentation hosts: the help centre or knowledge base, API reference and developer portal, release notes or changelog, pricing page, integration or marketplace directory, security or trust page, status page, and app store listings. Sitemaps, `robots.txt`, the website's footer and the help centre's index pages are the usual starting points.
+2. Walks each host from its index, section by section, and fetches every article page with a plain web fetch, up to the page limit. Documentation comes before product and marketing pages.
+3. Saves each page as Markdown text in `agents/collect-<slug>/pages/` (`<host>-<path>.md`). The first line is the URL and the date; the rest is the page text without navigation, cookie banners and footers.
+4. Writes `agents/collect-<slug>/index.csv`, one row per page found: `url`, `title`, `source_type`, `section`, `fetched`, `method`, `status`, `file` ([RECORD-FORMAT.md](RECORD-FORMAT.md)). A page that returns no content without JavaScript gets `needs_browser`; a page behind a login gets `login_required` and is not fetched.
+5. Replies with the hosts found, the counts by status and section, and whether the page limit cut anything off.
+
+Collectors do not open a browser. After the wave, one browser pass fetches every `needs_browser` page of every vendor with `agent-browser` in headless mode, one vendor after another, and saves them the same way with `method` `browser`. Only one browser runs at a time; close the session at the end.
+
+The parent runs `check-run.cjs <run-dir> --index agents/collect-<slug>/index.csv`, sends problems back to the same collector, and copies the folder to `sources/<slug>/` (`index.csv` and `pages/`). A vendor whose documentation is mostly behind a login is recorded so in its profile; its ratings will rest on fewer sources.
+
 ## Research brief
 
 One research agent per matrix vendor, the own product included, all in one wave. Write each brief to `briefs/research-<slug>.md` and give the agent its path. A brief contains:
 
-- The vendor's name, slug, website and aliases, and the paths of `capabilities.csv` and this file.
+- The vendor's name, slug, website and aliases, and the paths of `capabilities.csv`, `sources/<slug>/index.csv` and this file.
 - The agent's folder `agents/research-<slug>/` and the four outputs below.
 - The evidence bar from SKILL.md and the execution boundary.
 
 The agent:
 
-1. Finds the vendor's public documentation: help centre, knowledge base, API reference, developer portal, release notes, pricing page, partner and integration directory, app store listings. Marketing pages count only where nothing better exists.
+1. Reads the collected pages in `sources/<slug>/` first, searching them by capability. Fetches further pages only where the collection has nothing for a capability, and adds them to its own `index.csv` the same way. Marketing pages count only where nothing better exists.
 2. Rates every capability once, with the value, the source URL (several separated by spaces), the source type, the date fetched and the evidence: a short quote or close paraphrase, at most 400 characters, naming the page. Writes `fragment.csv` with the columns in [RECORD-FORMAT.md](RECORD-FORMAT.md).
 3. Lists every feature the vendor documents in `features.csv`, whether or not a capability covers it, with `nearest_cap` set to the closest capability id or `none`. This inventory is what the coverage critic and the story writers read, so completeness matters more here than in the fragment.
 4. Writes `profile.md`: what the product is, who it is for, plans and published prices, integrations and partners, ownership and parent company, notable dates. Plain sentences with links.
-5. Saves a text copy of each cited page in `sources/` (`<host>-<path>.md`, first line the URL and the date). Uses an archive copy only when the live page is gone, and marks it `archive copy`.
+5. Cites only pages that are saved, in the collection or in its own folder. Uses an archive copy only when the live page is gone, and marks it `archive copy`.
 6. Replies with the folder path, the counts by value, the pages that could not be read, and anything that looked like a merged product or a missed vendor.
 
-The parent runs `check-run.cjs <run-dir> --fragment agents/research-<slug>/fragment.csv --vendor <slug>`, sends problems back to the same agent (continued), and copies the files to `fragments/<slug>.csv`, `features/<slug>.csv`, `profiles/<slug>.md` and `sources/<slug>/`.
+The parent runs `check-run.cjs <run-dir> --fragment agents/research-<slug>/fragment.csv --vendor <slug>`, sends problems back to the same agent (continued), and copies the files to `fragments/<slug>.csv`, `features/<slug>.csv` and `profiles/<slug>.md`, and the pages it added to `sources/<slug>/`.
 
 ## Own product
 

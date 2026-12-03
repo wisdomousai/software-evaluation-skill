@@ -5,7 +5,7 @@ description: Answers whether a product competes in its market. Rate competitors 
 
 # Competitor Analysis
 
-The question is whether the own product competes with the products its target accounts use. The method compares the own product with its competitors on a fixed list of capabilities. One agent researches each vendor from public documentation and cites a source for every rating. Fresh agents check a sample of the ratings blind. The ratings are then weighted by what the target accounts need, so the result answers where the own product fits and what it lacks.
+The question is whether the own product competes with the products its target accounts use. The method compares the own product with its competitors on a fixed list of capabilities. Collector agents on a small, fast model first save each vendor's public documentation (help centre, API reference, release notes, pricing, integration directory), using a headless browser for pages that need one. One research agent per vendor then rates it from those pages and cites a source for every rating. Fresh agents check a sample of the ratings blind. The ratings are then weighted by what the target accounts need, so the result answers where the own product fits and what it lacks.
 
 Competitors build what their clients ask for. The capabilities they have built, taken together, show what the market pays for. The analysis uses this in three places:
 

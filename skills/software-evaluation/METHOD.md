@@ -11,7 +11,7 @@ Resolve these before phase 1 and write them to `run-metadata.json` with `"mode":
 - **Subject, question, date**: what is being decided, in the owner's words.
 - **Profile**: `quick`, `standard` (default) or `deep` ([Profiles](#profiles)).
 - **Capabilities**: whether a browser CLI, an outside model for a cross-check, LibreOffice (PDF) and an artifact publisher are available. Record each as available or missing.
-- **Agent roles**: which model or agent type does research, verification, stories and critics. Follow the owner's instructions.
+- **Agent roles**: which model or agent type does collection, research, verification, stories and critics. Follow the owner's instructions. Collection and other mass reading suit a small, fast model such as Claude Haiku; research and verification need a model that reads documentation carefully.
 
 Create `fragments/`, `features/`, `profiles/`, `sources/`, `briefs/`, `agents/`, `inputs/` and `progress.json` with an empty unit list.
 
@@ -37,8 +37,8 @@ Each delegated agent gets `agents/<agent-id>/` and writes only there. The parent
 1. **Question and scope.** Ask the owner one question at a time, each with a proposed answer: what is being decided and by when; the current system and what is wrong with it; who uses the result (stakeholder groups by role); constraints (budget, data location, security, contracts and notice periods); what must be handed over (a decision memo, an RFP, a vendor shortlist). Record them in `run-metadata.json` and `inputs/INTAKE.md`.
 2. **Requirements.** Build `capabilities.csv` from the owner's material ([Requirements](#requirements)). A catalogue critic reads the draft ([EVALUATION.md](EVALUATION.md), Catalogue critic). The owner confirms the list and every priority. Run `segments.cjs` for the priority weights.
 3. **Longlist and shortlist.** Propose candidates ([Options](#options)). The owner confirms the shortlist, usually three to six products plus the current system.
-4. **Research wave.** One research agent per product, the current system included, in parallel ([RESEARCH.md](RESEARCH.md), Research brief). The profile adds the buyer facts in [Buyer facts](#buyer-facts).
-5. **Coverage critic.** As in a competitor analysis ([EVALUATION.md](EVALUATION.md), Coverage critic). Here its proposals are requirements the buyer may have missed: features several candidates offer that the list does not mention. The owner decides whether each becomes a requirement and with which priority.
+4. **Source collection and research.** First the collection wave: one collector per product on a small, fast model saves the product's public documentation into `sources/<slug>/`, then one browser pass fetches the pages that need JavaScript ([RESEARCH.md](RESEARCH.md), Source collection). Then the research wave: one research agent per product, the current system included, in parallel ([RESEARCH.md](RESEARCH.md), Research brief). The profile adds the buyer facts in [Buyer facts](#buyer-facts).
+5. **Coverage critic.** The coverage critic reads the feature inventories ([EVALUATION.md](EVALUATION.md), Coverage critic). Its proposals are requirements the buyer may have missed: features several candidates offer that the list does not mention. The owner decides whether each becomes a requirement and with which priority.
 6. **Blind verification.** `build-matrices.cjs`, then `sample-cells.cjs --profile <profile>`. The sample includes every knockout and, in `standard`, every must-have cell of a focus candidate ([EVALUATION.md](EVALUATION.md), Blind cell verification).
 7. **Scoring and knockouts.** `build-matrices.cjs`. Read `knockouts.csv` and `fit-matrix.csv` ([Scoring](#scoring)).
 8. **Commercials.** Published pricing and a three-year cost per option in `commercials.csv` ([Commercials](#commercials)).
@@ -51,6 +51,7 @@ Each delegated agent gets `agents/<agent-id>/` and writes only there. The parent
 | | quick | standard | deep |
 |---|---|---|---|
 | Candidates | up to 4 | as confirmed | as confirmed |
+| Pages collected per vendor | up to 50 | up to 250 | up to 600 |
 | Catalogue critic | one pass | one pass | until clean |
 | Coverage critic | one pass | up to two rounds | until clean |
 | Verification sample | knockouts, current-system gaps and their evidence, 5% of the rest | knockouts, must-haves of focus candidates, the current system's column, differences with focus candidates, 10% of the rest | every cell |
@@ -64,7 +65,7 @@ The evidence bar is the same in every profile. A `quick` run says in its finding
 
 When the owner sets a budget in agent invocations, record it in `run-metadata.json`. Reserve before each wave: one verifier per verification batch, one checker per story batch, the critics, the case for the current system and the claim check. Launch a wave only when its reservations fit. Work that does not fit is recorded as `deferred` in `progress.json` with the reason, and the run ends `incomplete`.
 
-Rough cost for 5 products and 40 requirements in `standard`: 5 research agents, 1 catalogue critic, 1 to 2 coverage critics, about 10 verifiers, 1 to 2 second verifiers, 1 case for the current system, 2 story writers and 2 checkers, 1 claim checker. About 25 agent invocations.
+Rough cost for 5 products and 40 requirements in `standard`: 5 collectors on a small model, 1 browser pass, 5 research agents, 1 catalogue critic, 1 to 2 coverage critics, about 10 verifiers, 1 to 2 second verifiers, 1 case for the current system, 2 story writers and 2 checkers, 1 claim checker. About 31 agent invocations, 6 of them on the small model.
 
 ## Requirements
 
@@ -152,9 +153,9 @@ Before proposing an overall path, a fresh agent builds the case for the current 
 
 | Change | Redo |
 |---|---|
-| Add a candidate | Its research unit, its verification sample (knockouts and must-haves), scoring, its commercials row, the decision rows it affects, findings, claim check |
+| Add a candidate | Its collect unit, its research unit, its verification sample (knockouts and must-haves), scoring, its commercials row, the decision rows it affects, findings, claim check |
 | Add or reprioritise a requirement | One continued row per research agent for a new requirement, `segments.cjs`, scoring, knockouts, the decision row, findings |
-| Re-research one product | Its research unit, its sampled cells, scoring, the decision rows that cite it, findings, claim check |
+| Re-research one product | Its collect unit (new pages only), its research unit, its sampled cells, scoring, the decision rows that cite it, findings, claim check |
 | New pricing | `commercials.csv`, the decision rationale that cites price, findings |
 | Another output format | `build-report.cjs` and that renderer only |
 
